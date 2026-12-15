@@ -1,8 +1,7 @@
 ﻿param([ValidateRange(2,4)][int]$Spieler = 2)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
-$exe = Join-Path $project 'Builds\Gussatelier\Windows\WaxMaxing.exe'
-if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { $exe = Join-Path $project 'Builds\Goldschicht\Windows\WaxMaxing.exe' }
+$exe = Join-Path $project 'Builds\Lichtspiel-PT06a\Windows\WaxMaxing.exe'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { $exe = Join-Path $project 'Builds\M6\Windows\WaxMaxing.exe' }
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Lokaler Windows-Build fehlt unter $exe" }
 function Test-WorkshopPort {
@@ -12,7 +11,7 @@ function Test-WorkshopPort {
 if (Test-WorkshopPort) { throw 'UDP 7777 ist bereits belegt. Eine laufende lokale Schicht zuerst beenden.' }
 for ($seat=1; $seat -le $Spieler; $seat++) {
     $log=Join-Path $env:TEMP ("WaxMaxing-Lokal-"+$PID+"-"+$seat+".log")
-    $arguments = @('-waxLocalSeat',$seat,'-screen-fullscreen',0,'-screen-width',960,'-screen-height',640,'-logFile',('"{0}"' -f $log))
+    $arguments = @('-waxSilent','-waxLocalSeat',$seat,'-screen-fullscreen',0,'-screen-width',960,'-screen-height',640,'-logFile',('"{0}"' -f $log))
     $process = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Normal -PassThru
     Write-Output $process
     if ($seat -eq 1) {
