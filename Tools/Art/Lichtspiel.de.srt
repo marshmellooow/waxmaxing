@@ -1,0 +1,60 @@
+1
+00:00:00,300 --> 00:00:04,700
+Wähle eines der acht Porträts.
+Ziehe die Figur mit der Maus zum Drehen.
+
+2
+00:00:04,850 --> 00:00:09,250
+Sieh dir Gang und Gesicht an.
+Probiere Farben und Hüte aus.
+
+3
+00:00:09,750 --> 00:00:12,000
+„Wenden“ zeigt dir die Handfläche.
+
+4
+00:00:12,240 --> 00:00:16,700
+Wechsle mit den Pfeilen das Werkzeug.
+Ziehe die Hand zum Drehen.
+
+5
+00:00:17,260 --> 00:00:20,700
+Vier Finger am Stiel.
+Beim Feuerzeug liegt der Daumen am Zünder.
+
+6
+00:00:21,100 --> 00:00:25,700
+Drücke C für die Schulterkamera.
+Schwenke im Stand mit der Maus.
+
+7
+00:00:25,900 --> 00:00:30,850
+Dreh dich ganz um deine Figur.
+Am Controller geht das mit dem rechten Stick.
+
+8
+00:00:31,150 --> 00:00:33,950
+Lauf los. Der Blick gleitet hinter deine Figur.
+
+9
+00:00:34,120 --> 00:00:39,600
+Nach einer Minute startet die AFK-Kamera.
+Im Film überspringen wir die Wartezeit.
+
+10
+00:00:43,750 --> 00:00:48,800
+Esc → Einstellungen → Spielansicht
+Hier kannst du die AFK-Kamera testen.
+
+11
+00:00:53,050 --> 00:00:57,700
+Die Kamera folgt deinem Luftschiff.
+Die Werkstatt arbeitet weiter.
+
+12
+00:01:06,500 --> 00:01:09,700
+Bewege die Maus oder drücke eine Taste.
+
+13
+00:01:09,970 --> 00:01:11,950
+Du läufst direkt weiter.

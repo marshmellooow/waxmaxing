@@ -1,0 +1,42 @@
+1
+00:00:00,000 --> 00:00:03,460
+Halte die linke Maustaste und ziehe seitlich.
+Über der Klinge siehst du die Wachsmenge.
+
+2
+00:00:03,500 --> 00:00:06,460
+M öffnet die Karte in 2,5D.
+Der türkise Pfeil zeigt, wohin du schaust.
+
+3
+00:00:06,500 --> 00:00:09,460
+Wähle 3D und ziehe mit der linken Maustaste.
+Zum Verschieben ziehst du mit rechts.
+
+4
+00:00:09,500 --> 00:00:11,960
+Wähle unter „Pastillen“ ein Siegel.
+Das Mausrad zoomt.
+
+5
+00:00:12,000 --> 00:00:13,960
+Am Fundort steckst du die Pastille mit E ein.
+
+6
+00:00:14,000 --> 00:00:16,500
+I zeigt dir den Film zur Dose.
+
+7
+00:00:16,900 --> 00:00:19,480
+Spaltwachs löst die Platte
+zwischen zwei Rinnen.
+
+8
+00:00:19,550 --> 00:00:23,400
+Die Leertaste pausiert den Film.
+Du kannst jeden Schritt einzeln ansehen.
+
+9
+00:00:23,500 --> 00:00:26,900
+Mit Esc zurück ins Revier.
+Erst V aktiviert die Pastille.

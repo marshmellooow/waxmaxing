@@ -1,0 +1,33 @@
+1
+00:00:00,125 --> 00:00:02,450
+Der letzte Schnitt zählt sofort.
+
+2
+00:00:02,600 --> 00:00:05,875
+Stufe 3 öffnet den Autopiloten
+und macht das Funksignal sichtbar.
+
+3
+00:00:06,000 --> 00:00:08,875
+J öffnet das Gussbuch.
+Unter „Hauptziel“ geht es weiter.
+
+4
+00:00:09,000 --> 00:00:12,375
+„Signal orten“ zeigt die Strecke
+von deiner Figur bis zum Ziel.
+
+5
+00:00:12,500 --> 00:00:15,625
+Im Fuhrpark unter H erklärt „Automatik“
+beide Wege zum Autopiloten.
+
+6
+00:00:15,750 --> 00:00:19,200
+Wähle die Fläche auf der Karte.
+Beim Wechsel zu 3D bleibt sie erhalten.
+
+7
+00:00:19,333 --> 00:00:23,875
+Nach „Tagebau starten“ fährt
+der Walzenbär von allein.

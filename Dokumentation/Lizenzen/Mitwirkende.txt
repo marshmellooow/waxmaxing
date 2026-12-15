@@ -1,0 +1,20 @@
+WaxMaxing · Goldschicht
+
+Die Spielwelt, das Werkzeugsystem, die Figuren, die Kompositionen und die zusätzlichen
+Geräusche sind für WaxMaxing entstanden. Einige Illustrationen, darunter das
+Titelbild, der Schriftzug und die neuen Werkstattdrucke, entstanden mit
+KI-Bildgenerierung. Die Aufnahmen der Lehrfilme stammen aus dem Spiel.
+
+Bereits im Projekt enthaltene Bausteine
+
+Kenney · Space Kit 2.0
+Donthrukat · Low-poly Industrial Pack 1.0
+Ebal Studios · Star Sparrow Modular Spaceship 6.0
+Unity Technologies · Unity 6, Universal Render Pipeline, Netcode for GameObjects,
+Unity Transport und Multiplayer Services
+
+Die Aufnahmen der Instrumente für das Werksradio, die Eilschicht und den
+Start stammen aus den in Musik.txt genannten Bibliotheken.
+
+Die Originaltexte zu Kenney, der Unity-Vorlage und den installierten Unity-Paketen
+liegen zusammen mit diesem Text im Ordner Lizenzen.

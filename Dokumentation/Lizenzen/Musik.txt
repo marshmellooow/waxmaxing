@@ -1,0 +1,27 @@
+WaxMaxing · Werksradio und Filmmusik
+
+Die Kompositionen und Arrangements sind für WaxMaxing entstanden.
+In den Aufnahmen sind selbst programmierte Synthesizer sowie einzelne
+Instrumententöne und Schlagzeuganschläge aus folgenden Quellen zu hören.
+
+Meta Creative Audio
+Meta Piano, Meta Nylon Guitar und Meta Steel Guitar, jeweils v1.0.0
+https://github.com/facebookincubator/Meta-open-sound
+
+Versilian Studios
+VS Chamber Orchestra 2 Community Edition
+https://github.com/sgossner/VSCO-2-CE
+Versilian Community Sample Library
+https://github.com/sgossner/VCSL
+
+Karoryfer Samples
+Growlybass und Gogodze Phu Vol II
+https://shop.karoryfer.com/pages/free-samples
+https://github.com/sfzinstruments/karoryfer.growlybass
+https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii
+
+Die verwendeten Einzelaufnahmen stehen unter CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Diese Quellenangabe bezieht sich auf die einzelnen Instrumentenklänge.
+Die Bibliotheken selbst sind im Spielpaket nicht enthalten.
