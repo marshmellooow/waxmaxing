@@ -1,0 +1,63 @@
+WaxMaxing · PT06a · Leitfaden für die Testrunde
+Dauer pro Person etwa 15 Minuten, optional 5 Minuten für das Ende.
+
+Vorbereitung
+Trag in der Einladung den privaten Downloadlink ein. Schick nur die
+Spiel-ZIP weiter. Bitte alle, sie in einen neuen Ordner zu entpacken.
+Nimm ein neues Revier, damit niemand seinen bisherigen Stand aufgeben
+muss. Bitte einzeln um Erlaubnis, falls du eine Aufnahme machen möchtest.
+Für stumme Tests öffne die Windows-Fassung mit dem Zusatz -waxSilent.
+
+Erste fünf Minuten
+Gib nur das Ziel vor, mit einem selbst gekauften Werkzeug zu schaben.
+Lass die Person selbst über das Tutorial entscheiden. Beobachte, wie sie
+die Markierung findet und auf die volle Tasche reagiert. Weiß sie beim
+zweiten Weg, ob bereits genug Münzen im Ofen liegen? Notiere, an welcher
+Stelle die erste Rückfrage kam. Lass dir zeigen, woher die Person weiß,
+wie viele Werkzeuge ihr gehören.
+
+Minute 5 bis 10
+Bitte um einen Wechsel zur Handklinge und wieder zurück. Beobachte,
+ob die Person das Rad, die Ziffern oder das Mausrad findet. Lass sie
+ein gesperrtes Werkzeug ansteuern. Welche Information erwartet sie?
+Erst wenn sie Hilfe braucht, zeige X halten, Richtung wählen, loslassen.
+Kurz tippen holt das letzte Werkzeug zurück. Mit Controller LB halten,
+rechter Stick zum Wählen. LB und RB kurz drücken zum Durchschalten.
+
+Minute 10 bis 15
+Lass dir zeigen, was als Nächstes ansteht. Kann die Person im Gussbuch
+das Hauptziel und unter Forschung die Anforderungen der Stufe finden?
+Im Koop kann eine Person beim Schaben bleiben, die andere springt am Hang,
+öffnet das Rad und kehrt zum Ofen zurück. Achtet darauf, ob der Gast
+zurückgesetzt wird. Tauscht die Aufgaben. Notiert getrennt, was ihr seht.
+
+Freiwillige Aufgabe in den Dünen
+Was glaubst du, bedeuten die beiden Zahlen am brennenden Docht? Lass dir
+die Auswahl zeigen. War klar, was bei Zeitablauf geschieht? Hat die
+Gruppe den Weg zum Honigwachs gefunden? Erst danach Hilfen geben.
+Eine Person wählt mit E einen Ring. Der kurze Weg ergibt 8 WU, der lange
+18 WU. Ohne Auswahl nimmt der Funke den kurzen Weg. Der Rest bleibt am
+Kern, wenn die Tasche voll ist. Am Messingstab eines Schatzes zeigt E die
+Grabtiefe. Die türkisfarbene Raute zeigt, wo man graben muss.
+
+Freiwilliger Blick ans Ende, erst nach den Fragen zum Ziel
+In einer Soloschicht F8 öffnen, „Finale proben“ wählen. Lass die Person
+beschreiben, wo die Wachstanks sind und was vor dem Start passieren soll.
+Die Taste R startet den Flug. Der Fortschritt im Revier bleibt erhalten.
+In einer fortgeschrittenen Schicht kann die Gruppe ab Stufe 3 das Signal
+orten. Die Position muss für alle gleich sein, auch nach erneutem Beitritt.
+Auf Stufe 5 braucht die Gruppe den Kern, um die Bergung abzuschließen.
+
+Späte Schicht
+Wer schon zwei Maschinen hat, soll eine größere Menge Münzen ausgeben.
+Findet die Person die sechs Meisterausbauten und die Werkpost? Lass
+sie erklären, ob ein Kauf für sie selbst oder für die ganze Gruppe gilt.
+Vergleiche den Handabbau mit dem Honigdachs auf gleichwertigem Wachs.
+
+Abschluss
+Frage nach dem Abheben, was die lokale Nummer und die beiden Zeiten
+bedeuten. „Feedback geben“ öffnet CryptPad auch unter Esc → Mehr.
+Alternativ kann jede Person eine Kopie des PDF-Bogens privat schicken.
+Notiere bei Fehlern die Rolle, das Eingabegerät und die letzte Handlung.
+Keine Namen, privaten Dateipfade oder Einladungscodes aufschreiben.
+Zeige die Spielbilder erst nach dem unbeeinflussten Teil der Runde.

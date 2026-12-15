@@ -1,0 +1,24 @@
+WaxMaxing · Erste Schicht · PT06a
+
+Hast du ungefähr 15 Minuten, um meinen Windows-Prototyp zu testen?
+Du schabst dich durch eine Landschaft aus Wachs und baust eine Werkstatt
+auf. Mich interessiert, wie du ohne Erklärung ins Spiel findest.
+
+Privater Download
+[Link einfügen]
+
+Entpacke die ganze ZIP in einen neuen Ordner. Öffne Windows\WaxMaxing.exe
+und prüfe, ob im Titel „Lichtspiel · PT06a“ steht. Wähle das Plus neben
+„Soloschicht“. Es speichert eine neue Welt. Probier das Tutorial aus.
+Schaffst du es, ein Werkzeug zu kaufen, zu wechseln und weiterzuschaben?
+Wenn du unsicher bist, merk dir bitte, an welcher Stelle.
+
+Wenn wir zusammen spielen, gehen wir über „Gemeinsam spielen“ und
+„Online · Code“ ins Revier des Hosts. Wir nutzen dafür alle PT06a.
+
+Unter Esc → Mehr → Feedback geben findest du sieben kurze Fragen
+in CryptPad. Du kannst sie ohne Anmeldung beantworten. Alternativ
+kannst du die Seiten 2 und 3 von FAQ-und-Feedback.pdf ausfüllen und
+mir eine Kopie privat zurückschicken. Ein kurzer Text mit deinem
+wichtigsten Eindruck hilft mir ebenfalls. Bitte keine Namen,
+Zugangscodes oder privaten Daten angeben. Danke dir!

@@ -42,3 +42,18 @@ Falls Unity an einem anderen Ort installiert ist, übergib den Pfad zur Unity.ex
 - **Online-Koop** benötigt eine eigene Unity-Cloud-Zuordnung unter [Edit → Project Settings → Services](https://docs.unity.com/en-us/engine/6000.3/manual/unity-editor/editor-settings-reference/comp-manager-group/services-settings) und den Zugang zu Authentication und [Relay](https://docs.unity.com/en-us/mps-sdk). Solo und Direkt / LAN laufen unabhängig davon. Alle Mitglieder der Online-Gruppe verwenden denselben Build und dasselbe Cloud-Projekt. Die Zuordnung wird beim Vormerken in Git entfernt.
 - **Feedback** liest beim Start einen CryptPad-Teilnahmelink aus `Assets/StreamingAssets/Feedback.txt`. Lege den Ordner und die Textdatei bei Bedarf lokal an. Kopiere ausschließlich den Link für Teilnehmende hinein, ohne weiteren Text. Ein bereits gebautes Spiel liest `Windows/WaxMaxing_Data/StreamingAssets/Feedback.txt`. Fehlt ein gültiges Ziel, kann `FAQ-und-Feedback.pdf` neben der EXE als Alternative dienen. Fehlen beide Ziele, öffnet das Spiel keine externe Seite. Verwaltungslinks und Antworten gehören ausschließlich in private Ablagen.
 - **Lokale Ausgaben** unter `Builds`, `Reports` und `output` entstehen außerhalb der Versionsverwaltung. Ältere Prüfberichte und Anhänge in der Projektdokumentation verweisen teilweise auf diese lokalen Ausgaben.
+
+## 5 · Testmaterial und Windows-Archiv
+
+Für den bebilderten Leitfaden und die leere PDF mit Formularfeldern werden unter Windows die Schriftarten Calibri, Georgia und Consolas sowie ReportLab und pypdf benötigt. In der Testrunde wurden ReportLab 4.4.9 und pypdf 6.21.4 verwendet. Alle benötigten Bilder liegen unter [Spielbilder](Spielbilder). Der Befehl für die Probe legt die ausgefüllte Testkopie getrennt unter `tmp/pdfs` ab.
+
+```powershell
+python -m pip install reportlab==4.4.9 pypdf==6.21.4
+python Tools/Playtest/Playtest.py --lichtspiel-pt06a --sample
+.\Tools\Build-Goldschicht.ps1 -Lichtspiel
+python Tools/Playtest/Playtest.py --lichtspiel-pt06a --kit
+```
+
+Der Pakettest entpackt das Archiv, vergleicht alle Dateien bytegenau und führt die einzelnen Spielprüfungen nacheinander stumm aus. Mit eigener Unity-Zuordnung ergänzt `-Online` einen Relay-Test mit vier Profilen in einem Prozess. Die Option `-RequireFeedback` stellt sicher, dass ein gültiger CryptPad-Teilnahmelink im Paket enthalten ist. Funktionen für Online-Koop und das Gastformular lassen sich unabhängig prüfen.
+
+Die ZIP für die Spielenden liegt in `Builds/Lichtspiel-PT06a`. Die Vorlagen für Testleitung und Einladung kommen aus [Testrunde](Testrunde). Das Skript ergänzt im lokalen Materialpaket vorhandene historische Spielaufnahmen. Nur das Spielarchiv an die Gruppe weitergeben. Vor dem Ersetzen einer Ausgabe die frühere Fassung archivieren. Der Paketbau weicht bei belegtem Ziel auf einen Zeitstempel aus.
