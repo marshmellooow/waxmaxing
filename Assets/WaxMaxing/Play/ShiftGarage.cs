@@ -307,9 +307,15 @@ namespace WaxMaxing.Play
             if(m.Job!=MotorJob.None) return m.Name+"   /   "+m.Area.Width/4+" × "+m.Area.Depth/4+" m   ·   "+m.Percent+" % der Strecke";
             if(!economy.MotorPool) return "Nach der Aktivierung kannst du Einsatzorte wählen.";
             if(economy.Phase<m.UnlockPhase || m.Pilot!=null) return "Pfeil   ·   Du                 Nummern   ·   Fahrzeuge";
-            if(overlap>=0 && economy.CanPlan(m.Slot,garageJob)) return "Schon belegt durch "+economy.Motor(overlap).Name+". Bitte ein freies Feld markieren.";
             if(economy.CanPlan(m.Slot,garageJob))
             {
+                // The ship has a fixed position in this world. Only regular jobs can move.
+                if(garageJob==MotorJob.Salvage)
+                {
+                    if(overlap>=0) return "Startplatz belegt. Auftrag abwarten oder abbrechen.";
+                    if(estimate.Total<=0) return "Startplatz frei. Öffne das Hauptziel für den nächsten Schritt.";
+                }
+                if(overlap>=0) return "Schon belegt durch "+economy.Motor(overlap).Name+". Bitte ein freies Feld markieren.";
                 if(estimate.Total<=0) return "Hier ist nichts mehr erreichbar. Wähle eine andere Fläche.";
                 int seconds=estimate.Seconds(m,garageJob,economy.MotorPower(m.Slot));
                 string minerals=garageJob==MotorJob.Skim?Weight(estimate.Honey)+" Honig":Weight(estimate.Sage)+" Salbei";
@@ -399,14 +405,19 @@ namespace WaxMaxing.Play
                 garageJob==MotorJob.Quarry?"18 × 10 m   ·   Bis 10 m tief zum Salbeiwachs.":
                 garageJob==MotorJob.Series?"54 × 10 m   ·   Drei Tagebaue nacheinander.":"Startplatz räumen. Abheben entscheidest du.";
             Write(x,y+247,385,40,description,hudDetail);
-            if((overlap>=0 || estimate.Total<=0) && garageJob!=MotorJob.Salvage)
+            if(overlap>=0 && garageJob==MotorJob.Salvage)
+            {
+                if(Button(x,y+297,385,49,economy.Motor(overlap).Name+"   ·   Auftrag ansehen",true))
+                    PickMachine(overlap);
+            }
+            else if((overlap>=0 || estimate.Total<=0) && garageJob!=MotorJob.Salvage)
             {
                 if(Button(x,y+297,385,49,"Freie Fläche suchen",true)) SuggestPlot(m);
             }
             else
             {
                 GUI.enabled=!waiting && overlap<0 && estimate.Total>0 && economy.CanPlan(m.Slot,garageJob);
-                if(Button(x,y+297,385,49,overlap>=0?"Fläche belegt":estimate.Total<=0?"Bereich frei":JobName(garageJob)+" starten",true))
+                if(Button(x,y+297,385,49,estimate.Total<=0?"Bereich frei":JobName(garageJob)+" starten",true))
                     MotorSend((MotorAction)((int)MotorAction.Skim+(int)garageJob-1),m.Slot,garageJob==MotorJob.Salvage?0:garageTargets[m.Slot]);
                 GUI.enabled=true;
             }

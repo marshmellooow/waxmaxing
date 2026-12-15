@@ -86,6 +86,8 @@ In einem neuen Revier liegt die Anlage an einem von 60 möglichen Plätzen. Beim
 
 Auf **Stufe 5** führt **J → Hauptziel → Zum Kern** zum Bauplan für den Hochtemperaturkern. Grabe damit am Signal bis zum Metall. Für die automatische Bergung mit der Tiefenkrabbe genügt ein gekaufter Kern in der Gruppe.
 
+**Startplatz belegt?** Wähle **Tiefenkrabbe → Bergung → Auftrag ansehen**. Das Spiel zeigt dir, welche Maschine gerade über dem Schiff arbeitet. Auch während einer Pause bleibt ihr Feld reserviert. Lass die Maschine fertig werden oder bestätige den Abbruch ihres Auftrags. Danach kannst du mit der Tiefenkrabbe die Bergung starten.
+
 - Lege **Einstieg**, **Wachstanks** und **Startschacht** frei. Die Markierung springt zum nächsten offenen Abschnitt. Im Gussbuch steht, wie viel noch fehlt. Auf der freigelegten Plattform kannst du stehen und über die Stufen zum Schiff gehen.
 - Die beiden Tanks speisen das Schiff beim Start automatisch. Die Leitungen, Schaugläser und der Zeiger zeigen den Vorgang. Du musst kein Wachs herbeitragen.
 - Wenn alles frei ist, kehre zur Figur zurück und drücke **R**. Im Koop müssen sich alle Anwesenden einzeln bereitmelden. Bis zum Start kannst du deine Stimme mit **R** zurücknehmen. Nach dem Abheben könnt ihr weiterspielen.

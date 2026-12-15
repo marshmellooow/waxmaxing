@@ -10,6 +10,7 @@ Erste öffentliche Quellfassung. Sie enthält die bisherigen Schichten und die �
 - Nach dem Start zeigt die Abschlusskarte die lokale Nummer je Profil, Datum, Uhrzeit und Revierzeit. Sie enthält einen Dank an die Testgruppe, den Hinweis auf vollständiges Vibe Coding mit KI und die Möglichkeit, Feedback zu geben. Die Schnittstelle für eine später bestätigte Steam-Nummer ist vorbereitet. Derzeit werden keine Platzierungen übertragen.
 - Das Gastformular ist in der Testrunde über das Pausenmenü und nach dem Abheben erreichbar. Der separate PDF-Bogen lässt sich offline ausfüllen.
 - Einstieg, oberer Absatz und Geländer des Schiffs tragen und begrenzen die Figur auch bei freigelegtem Boden.
+- Ist der Startplatz belegt, führt die Tiefenkrabbe direkt zum Auftrag, der die Bergung blockiert. Ein Abbruch braucht eine zweite Bestätigung.
 
 ### Handarbeit und Flotte
 

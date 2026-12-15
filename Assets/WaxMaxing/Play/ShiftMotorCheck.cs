@@ -190,17 +190,41 @@ namespace WaxMaxing.Play
             yield return PadClick(913,544);
             gamepad.Clear();
             VerifyShift(economy.Motor(0).Job==MotorJob.Quarry,"Auftrag per Controller.");
+            // Deliberately reserve the ship's actual position, even on a new expedition.
+            MotorSend(MotorAction.Cancel,0);
+            var bay=economy.Landing;
+            MotorSend(MotorAction.Quarry,0,MotorCommand.Point(bay.Left+bay.Width/2,bay.Near+bay.Depth/2));
+            VerifyShift(economy.Overlap(2,bay)==0,"Der Honigdachs belegt den Startplatz.");
+            PickMachine(2); garageJob=MotorJob.Salvage;
+            yield return GalleryFrame(dir,"08-Belegt.png",report);
+            yield return PadClick(913,544); gamepad.Clear();
+            VerifyShift(garageSlot==0 && economy.Motor(0).Working && !economy.Motor(2).Working,
+                "Der Hinweis öffnet nur den blockierenden Auftrag.");
+            yield return PadClick(913,486);
+            VerifyShift(economy.Motor(0).Working && cancelSlot==0,"Abbruch braucht Bestätigung.");
+            yield return PadClick(913,486); gamepad.Clear();
+            VerifyShift(economy.Overlap(2,bay)<0 && !economy.Motor(0).Working,"Startplatz freigegeben.");
+            // Use the live recommendations so neither plot overlaps the variable bay.
+            SuggestPlot(economy.Motor(0));
+            MotorSend(MotorAction.Quarry,0,garageTargets[0]);
+            PickMachine(1); garageJob=MotorJob.Skim;
+            SuggestPlot(economy.Motor(1));
             MotorSend(MotorAction.Skim,1,garageTargets[1]);
+            VerifyShift(economy.Motor(0).Working && economy.Motor(1).Working && economy.Overlap(2,bay)<0,
+                "Beide Feldempfehlungen halten den Startplatz frei.");
             PickMachine(2); garageJob=MotorJob.Salvage;
             yield return GalleryFrame(dir,"08-Bergung.png",report);
-            MotorSend(MotorAction.Salvage,2);
+            yield return PadClick(913,544); gamepad.Clear();
+            VerifyShift(economy.Motor(2).Job==MotorJob.Salvage,"Bergung am freigegebenen Startplatz.");
+            report.AppendLine("Belegten Startplatz geprüft, Auftrag erst nach Bestätigung beendet und drei getrennte Einsätze gestartet.");
             MotorSend(MotorAction.Satchel,0,1);
             for(int i=0;i<320;i++)
             {
                 TickWorkshop(100);
                 if(i%20==0) { MotorFrame(true); RefreshDig(); yield return null; }
             }
-            for(int i=0;i<3;i++) VerifyShift(economy.Motor(i).Working && economy.Motor(i).Stripe>0,"Keine parallele Fahrt.");
+            for(int i=0;i<3;i++) VerifyShift(economy.Motor(i).Working && economy.Motor(i).Stripe>0,
+                "Keine parallele Fahrt für "+economy.Motor(i).Name+" ("+economy.Motor(i).Job+").");
             MotorFrame(true); RefreshDig(); surface.Flush();
             yield return GalleryFrame(dir,"09-Auftraege.png",report);
             WatchMotor(1,true);
