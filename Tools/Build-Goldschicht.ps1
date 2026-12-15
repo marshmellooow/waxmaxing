@@ -4,6 +4,7 @@
     [switch]$VerifyArchive,
     [switch]$Isolated,
     [switch]$Online,
+    [switch]$RequireFeedback,
     [switch]$Finale,
     [switch]$Fuhrpark,
     [switch]$Revier,
@@ -71,6 +72,28 @@ if($Revier) {
     }
 }
 $windows=Join-Path $release 'Windows'
+if($RequireFeedback -and !$Lichtspiel) { throw 'Die Formularprüfung gehört zur Ausgabe Lichtspiel.' }
+if($Lichtspiel) {
+    # Validate what Unity actually built. A misplaced edit or results link
+    # would still leak via the ZIP even when the game refuses to open it.
+    $stream=Join-Path $(if($VerifyArchive){$windows}else{$source}) 'WaxMaxing_Data/StreamingAssets'
+    $feedback=Join-Path $stream 'Feedback.txt'
+    $participant=''
+    if(Test-Path -LiteralPath $feedback -PathType Leaf) {
+        $participant=[IO.File]::ReadAllText($feedback).Trim()
+        if($participant -and $participant -cnotmatch '^https://cryptpad\.fr/form/#/2/form/view/[A-Za-z0-9+_-]{43,44}/?$') {
+            throw 'Feedback.txt darf nur einen CryptPad-Teilnahmelink enthalten.'
+        }
+    }
+    if($RequireFeedback -and !$participant) { throw 'Der Teilnahmelink fehlt im Windows-Spiel.' }
+    $configured=Join-Path $project 'Assets/StreamingAssets/Feedback.txt'
+    $expected=if(Test-Path -LiteralPath $configured){[IO.File]::ReadAllText($configured).Trim()}else{''}
+    if(!$VerifyArchive -and $participant -cne $expected) { throw 'Der Teilnahmelink wurde nach dem Build geändert. Bitte neu bauen.' }
+    if((Test-Path -LiteralPath $stream) -and (Get-ChildItem -LiteralPath $stream -Recurse -File |
+        Where-Object { $_.Name -match 'Verwaltung|Antworten|Administrator|\.wax$|\.bak$|\.wxc$' })) {
+        throw 'Lokale Daten in StreamingAssets. Bitte vor dem Verpacken entfernen.'
+    }
+}
 # ArchiveOnly may copy the already tested files while someone plays. It never
 # runs a build or a player. VerifyArchive later checks this very same ZIP.
 if(!$VerifyArchive) {

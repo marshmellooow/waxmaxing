@@ -69,6 +69,14 @@ namespace WaxMaxing.Play
                 "Erste lokale Nummer, Abschlusszeit und Dauer");
             liftedAt=Time.unscaledTime-10; RunLaunchCamera(); finishedAt=Time.unscaledTime-1;
             yield return GalleryFrame(dir,"01-Abschluss.png",report);
+            VerifyShift(page==Page.Finished && checkedFeedback==null,"Keine Weiterleitung beim Start");
+            string link=FeedbackTarget;
+            yield return ClickAt(new Vector2(canvasW*.5f-349,canvasH-67));
+            VerifyShift(page==Page.Finished && checkedFeedback==(link.Length==0?null:link) &&
+                Directory.GetFiles(folder,"*.wxc").Length==1,"Feedbackknopf im Finale ohne weiteren Abschluss");
+            report.AppendLine("Feedback auf der Abschlusskarte   ·   "+(link.Length==0?"deaktiviert":
+                FeedbackOnline?"CryptPad":"lokale PDF")+". Keine externe Anwendung gestartet.");
+            checkedFeedback=null;
             LeavePresentation(); EndSession();
             yield return StartQuarryCheck();
             var duplicate=Packet(w=>{ w.Write((byte)Change.Launch); stamp.Write(w); });

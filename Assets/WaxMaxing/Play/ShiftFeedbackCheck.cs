@@ -50,7 +50,7 @@ namespace WaxMaxing.Play
             yield return GalleryFrame(dir,"01-Feedback.png",report);
             yield return ClickAt(BreakKey(5).center);
             VerifyShift(page==Page.Pause && checkedFeedback==FeedbackTarget,"Exakt der gewählte Link ohne Spielerdaten");
-            report.AppendLine("Feedback über Pause und Abschlusskarte. Ziel im Paket   ·   "+(original.Length==0?"Testmuster":
+            report.AppendLine("Feedback im Pausenmenü. Ziel im Paket   ·   "+(original.Length==0?"Testmuster":
                 FeedbackOnline?"CryptPad":"lokale PDF")+". Keine externe Anwendung gestartet.");
             feedbackTarget=original;
             checkedFeedback=null;
