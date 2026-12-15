@@ -43,7 +43,7 @@ namespace WaxMaxing.Play
             }
             VerifyShift(economy.HasPilot && economy.Phase==2,"Autopilot fehlt");
             hand=economy.MotorWax;
-            report.AppendLine((toSite?"PT06a mit wechselndem Startplatz. ":"PT02b bleibt als Original erhalten. ")+"7.000 WU, Honigdachs bis zum Autopiloten "+ms+" ms, "+hand+" mWU.");
+            report.AppendLine((toSite?"PT06b mit wechselndem Startplatz. ":"PT02b bleibt als Original erhalten. ")+"7.000 WU, Honigdachs bis zum Autopiloten "+ms+" ms, "+hand+" mWU.");
             OpenGarage();
             yield return PadClick(1001,667);
             VerifyShift(showExtraction && draftPlan && machineChoices==7,"Abbauplan aus dem Fuhrpark öffnen");

@@ -4,11 +4,13 @@
 
 Beginne mit einer Handklinge und einem leeren Rucksack. Schabe Wachs von den Dünen, füttere den Ofen und baue mit deinen Münzen eine Werkstatt auf. Stell eine Flotte zusammen oder verstärke deine eigenen Werkzeuge. Unter einem der 60 möglichen Startplätze wartet ein Schiff auf die Bergung.
 
-**PT06a · Version 0.6.1** für Windows x64, solo und im Koop für bis zu vier Personen. Dieses Repository enthält die Quellen. Eine Anleitung für den eigenen Build steht unter [Projektstart](Dokumentation/Projektstart.md).
+**PT06b · Version 0.6.2** für Windows x64, solo und im Koop für bis zu vier Personen. Dieses Repository enthält die Quellen. Eine Anleitung für den eigenen Build steht unter [Projektstart](Dokumentation/Projektstart.md).
 
-[Spielhilfe](Dokumentation/Lichtspiel.md) · [Koop-Kurzanleitung](Dokumentation/Online-Koop-PT06a.txt) · [Playtest](Dokumentation/Playtest.md) · [Änderungen](CHANGELOG.md)
+[Spielhilfe](Dokumentation/Lichtspiel.md) · [Koop-Kurzanleitung](Dokumentation/Online-Koop-PT06b.txt) · [Playtest](Dokumentation/Playtest.md) · [Änderungen](CHANGELOG.md)
 
 ## Die erste Schicht
+
+Beim Öffnen des Spiels führt der Vorspann durch das R ins Hauptmenü. **Esc**, **Leertaste**, **Enter**, ein Linksklick oder **A** am Controller überspringen ihn. Mit **Ruhige Lichteffekte** siehst du beim nächsten Start ein kurzes Standbild.
 
 1. Klicke im Hauptmenü auf das **Plus neben Soloschicht**. Das Spiel speichert sofort ein neues Tal. Mit **Reviere verwalten** wechselst du den Spielstand oder löschst nach einer Vorschau gezielt ein Revier.
 2. Starte das Tutorial. Ziehe die Handklinge mit gedrückter linker Maustaste durch helles Wachs. Wirf die volle Tasche mit **E** bei **Ofen 01** ein. Für **65 Münzen** bekommst du an der Werkbank den Handschaber.
@@ -35,7 +37,7 @@ Die Abschlusskarte zeigt die laufende Nummer im lokalen Profil, Uhrzeit und Revi
 
 ## Im Team
 
-Der Host öffnet **Gemeinsam spielen → Online · Code** und gibt den sechsstelligen Code privat weiter. Alle verwenden PT06a. Der Host speichert die Welt. Gäste können gemeinsame Anschaffungen vorschlagen und ihren Anteil einzahlen. Solo und im lokalen Netz lässt sich auch ohne Unity Relay spielen.
+Der Host öffnet **Gemeinsam spielen → Online · Code** und gibt den sechsstelligen Code privat weiter. Alle verwenden PT06b. Der Host speichert die Welt. Gäste können gemeinsame Anschaffungen vorschlagen und ihren Anteil einzahlen. Solo und im lokalen Netz lässt sich auch ohne Unity Relay spielen.
 
 Für **Doppelschnecke** braucht ihr **Ofentempo I**, insgesamt **4.400 abgebaute WU** und **430 Münzen in der Werkstattkasse**. Ein gemeinsamer Kauf erhöht das Ofentempo für alle von 2,6 auf 8 WU/s.
 
@@ -46,7 +48,7 @@ Das Projekt verwendet **Unity 6000.3.29f1** mit URP. Importiere vor dem ersten S
 ```powershell
 python Tools/Restore-LocalAssets.py --check
 .\Tools\Build-Windows.ps1 -Stage 6 -WaitForWorkshop
-.\Tools\Tests\GoldPlayer.ps1 -Player .\Builds\M6\Windows\WaxMaxing.exe -Checks 'SaveSlots,QuickSolo,Expert,Completion,Feedback' -WaitForWorkshop
+.\Tools\Tests\GoldPlayer.ps1 -Player .\Builds\M6\Windows\WaxMaxing.exe -Checks 'Opening,SaveSlots,QuickSolo,Expert,Completion,Feedback' -WaitForWorkshop
 ```
 
 Ein manueller Test startet im Buildordner mit `.\WaxMaxing.exe -waxSilent`. Lass Editor, Spiel und Blender nacheinander laufen. [Testhinweise](Dokumentation/Projektstart.md) · [Versionsregeln](Dokumentation/Versionierung.md) · [Spielcode](Assets/WaxMaxing/Play) · [Wirtschaft](Assets/WaxMaxing/Domain) · [Gelände](Assets/WaxMaxing/World)

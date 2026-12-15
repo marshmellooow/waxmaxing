@@ -1,8 +1,8 @@
 # WaxMaxing · Online-Koop
 
-## Lichtspiel · PT06a
+## Lichtspiel · PT06b
 
-Alle öffnen **Lichtspiel · PT06a**. Die Netzwerkversion 11 überträgt zusätzlich die gemeinsame Abschlusszeit. Die [Kurzanleitung zum Weitergeben](Online-Koop-PT06a.txt) beschreibt das Erstellen und Beitreten.
+Alle öffnen **Lichtspiel · PT06b**. Die Netzwerkversion 11 überträgt zusätzlich die gemeinsame Abschlusszeit. Die [Kurzanleitung zum Weitergeben](Online-Koop-PT06b.txt) beschreibt das Erstellen und Beitreten.
 
 - **Host** öffnet **Reviere verwalten**, wählt ein Revier oder legt ein neues an und startet unter **Gemeinsam spielen → Online · Code**. Teile den sechsstelligen Code privat. Bei einem Neustart der Schicht gibt es einen neuen Code.
 - **Gäste** wählen ebenfalls **Online · Code**, fügen die Einladung ein und treten bei. Die Position des Schiffs bleibt auch nach dem Wiederbeitritt gleich. Alle können unter **J → Hauptziel** den nächsten Schritt ansehen.

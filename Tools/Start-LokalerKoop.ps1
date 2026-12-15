@@ -1,7 +1,7 @@
 ﻿param([ValidateRange(2,4)][int]$Spieler = 2)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
-$exe = Join-Path $project 'Builds\Lichtspiel-PT06a\Windows\WaxMaxing.exe'
+$exe = Join-Path $project 'Builds\Lichtspiel-PT06b\Windows\WaxMaxing.exe'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { $exe = Join-Path $project 'Builds\M6\Windows\WaxMaxing.exe' }
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Lokaler Windows-Build fehlt unter $exe" }
 function Test-WorkshopPort {

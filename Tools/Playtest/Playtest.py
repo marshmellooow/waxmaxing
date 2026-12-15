@@ -7,6 +7,7 @@ Use --lichtspiel-pt05b for the same playtest with the new music and radio.
 Use --lichtspiel-pt05c for the Lo-Fi and Jazz stations with direct track selection.
 Use --lichtspiel-pt06 for the first shift, radial tool selection and launch site.
 Use --lichtspiel-pt06a for the wick fork, expert equipment, saves and completion.
+Use --lichtspiel-pt06b for the skippable studio opening.
 Use --revier for the PT04 Wegweiser and feedback form, optionally --kit after packaging.
 Use --fuhrpark for the PT03 illustrated guide and form, --online for PT02.
 Use --fuhrpark --kit after packaging PT03 to collect the organizer files.
@@ -39,7 +40,8 @@ ARCHIVE = BUILD / "Playtest" / "WaxMaxing-Gussatelier-PT01-Win64.zip"
 ORIGINAL = "edb8d4b1630bec78dd4330c154cb3ceab5e9768d80ceb48c481268fb7dfab383"
 FLEET = "--fuhrpark" in sys.argv
 REVIER = "--revier" in sys.argv
-WICK = "--lichtspiel-pt06a" in sys.argv
+OPENING = "--lichtspiel-pt06b" in sys.argv
+WICK = "--lichtspiel-pt06a" in sys.argv or OPENING
 ONBOARD = "--lichtspiel-pt06" in sys.argv or WICK
 EVENING = "--lichtspiel-pt05c" in sys.argv or ONBOARD
 MUSIC = "--lichtspiel-pt05b" in sys.argv or EVENING
@@ -48,7 +50,7 @@ LICHT = "--lichtspiel" in sys.argv or PROGRESS
 if sum((FLEET,REVIER,LICHT))>1:
     raise SystemExit("Choose one edition.")
 ONLINE = "--online" in sys.argv or FLEET or REVIER or LICHT
-ROUND = "PT06a" if WICK else "PT06" if ONBOARD else "PT05c" if EVENING else "PT05b" if MUSIC else "PT05a" if PROGRESS else "PT05" if LICHT else "PT04" if REVIER else "PT03" if FLEET else "PT02" if ONLINE else "PT01"
+ROUND = "PT06b" if OPENING else "PT06a" if WICK else "PT06" if ONBOARD else "PT05c" if EVENING else "PT05b" if MUSIC else "PT05a" if PROGRESS else "PT05" if LICHT else "PT04" if REVIER else "PT03" if FLEET else "PT02" if ONLINE else "PT01"
 EDITION = "Lichtspiel" if LICHT else "Wegweiser" if REVIER else "Fuhrpark" if FLEET else "Gussatelier"
 FAQ = PDF / ("FAQ-und-Feedback-"+ROUND+".pdf" if ONLINE else "FAQ-und-Feedback.pdf")
 GUIDE = PDF / "Playtest-Anleitung.pdf"
@@ -543,8 +545,10 @@ def onboarding_faq(who,end):
     photo("Erste-Schicht",L,170,213)
     x=L+231
     txt(x,184,"Was brauche ich?",14,"bold",TEAL)
-    prose(x,203,f"Entpacke die ganze ZIP auf einem Windows-PC. Öffne im Ordner Windows die WaxMaxing.exe. Auf dem Titelbild steht „Lichtspiel · {ROUND}“.",R-x,11.5,14.4,maxlines=3)
-    prose(x,256,"Starte solo mit dem Plus neben „Soloschicht“. Zu zweit bis viert wählt ihr „Gemeinsam spielen“ und dann „Online · Code“." if WICK else
+    prose(x,203,f"Entpacke die ZIP und starte WaxMaxing.exe im Ordner Windows. Mit Esc überspringst du den Vorspann. Im Menü steht „Lichtspiel · {ROUND}“." if OPENING else
+          f"Entpacke die ganze ZIP auf einem Windows-PC. Öffne im Ordner Windows die WaxMaxing.exe. Auf dem Titelbild steht „Lichtspiel · {ROUND}“.",R-x,11.5,14.4,maxlines=3)
+    prose(x,256,"Das Plus neben „Soloschicht“ startet eine neue Welt. Zu zweit bis viert öffnet ihr „Gemeinsam spielen“ und wählt dort „Online · Code“." if OPENING else
+        "Starte solo mit dem Plus neben „Soloschicht“. Zu zweit bis viert wählt ihr „Gemeinsam spielen“ und dann „Online · Code“." if WICK else
         "Wähle ein neues Revier und starte das Tutorial. Allein oder zu zweit bis viert über „Online · Code“. Teilt den Code nur mit eurer Gruppe.",R-x,11.5,14.4,maxlines=3)
     tab(326,"Drei kleine Aufgaben","Nur so weit, wie du kommst.")
     step(356,1,"Verdiene dir den Handschaber.",

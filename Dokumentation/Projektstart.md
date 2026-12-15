@@ -32,10 +32,12 @@ Das Skript stellt **31 Assets und 31 zugehörige .meta-Dateien** her, setzt die 
 
 ```powershell
 .\Tools\Build-Windows.ps1 -Stage 6 -WaitForWorkshop
-.\Tools\Tests\GoldPlayer.ps1 -Player .\Builds\M6\Windows\WaxMaxing.exe -Checks 'QuickSolo,SaveSlots,Completion,Feedback' -WaitForWorkshop
+.\Tools\Tests\GoldPlayer.ps1 -Player .\Builds\M6\Windows\WaxMaxing.exe -Checks 'Opening,QuickSolo,SaveSlots,Completion,Feedback' -WaitForWorkshop
 ```
 
 Falls Unity an einem anderen Ort installiert ist, übergib den Pfad zur Unity.exe mit `-Editor`. Das erste Skript startet nach dem Build einen stummen Starttest. Der zweite Befehl prüft die Menüs, Spielstände und das Finale nacheinander in isolierten Profilen. Für einen eigenen Test aus dem Ordner `Builds\M6\Windows` den Befehl `.\WaxMaxing.exe -waxSilent` verwenden.
+
+Der Test `Opening` prüft den Programmstart, den Übergang zum Menü, das Überspringen und die Darstellung mit ruhigen Lichteffekten. Mit `-AllFrames` prüft er zusätzlich 4:3 und 21:9. Der Vorspann nutzt den Druckbogen und die Bildfolge in `Resources/Auftakt.bytes`. Er benötigt keinen separaten Videoplayer.
 
 ## 4 · Optionale Dienste
 
@@ -49,11 +51,11 @@ Für den bebilderten Leitfaden und die leere PDF mit Formularfeldern werden unte
 
 ```powershell
 python -m pip install reportlab==4.4.9 pypdf==6.21.4
-python Tools/Playtest/Playtest.py --lichtspiel-pt06a --sample
+python Tools/Playtest/Playtest.py --lichtspiel-pt06b --sample
 .\Tools\Build-Goldschicht.ps1 -Lichtspiel
-python Tools/Playtest/Playtest.py --lichtspiel-pt06a --kit
+python Tools/Playtest/Playtest.py --lichtspiel-pt06b --kit
 ```
 
 Der Pakettest entpackt das Archiv, vergleicht alle Dateien bytegenau und führt die einzelnen Spielprüfungen nacheinander stumm aus. Mit eigener Unity-Zuordnung ergänzt `-Online` einen Relay-Test mit vier Profilen in einem Prozess. Die Option `-RequireFeedback` stellt sicher, dass ein gültiger CryptPad-Teilnahmelink im Paket enthalten ist. Funktionen für Online-Koop und das Gastformular lassen sich unabhängig prüfen.
 
-Die ZIP für die Spielenden liegt in `Builds/Lichtspiel-PT06a`. Die Vorlagen für Testleitung und Einladung kommen aus [Testrunde](Testrunde). Das Skript ergänzt im lokalen Materialpaket vorhandene historische Spielaufnahmen. Nur das Spielarchiv an die Gruppe weitergeben. Vor dem Ersetzen einer Ausgabe die frühere Fassung archivieren. Der Paketbau weicht bei belegtem Ziel auf einen Zeitstempel aus.
+Die ZIP für die Spielenden liegt in `Builds/Lichtspiel-PT06b`. Die Vorlagen für Testleitung und Einladung kommen aus [Testrunde](Testrunde). Das Skript ergänzt im lokalen Materialpaket vorhandene historische Spielaufnahmen. Nur das Spielarchiv an die Gruppe weitergeben. Vor dem Ersetzen einer Ausgabe die frühere Fassung archivieren. Der Paketbau weicht bei belegtem Ziel auf einen Zeitstempel aus.

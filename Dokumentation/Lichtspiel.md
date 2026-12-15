@@ -1,4 +1,6 @@
-# WaxMaxing · Lichtspiel · PT06a
+# WaxMaxing · Lichtspiel · PT06b
+
+**Spielstart** Beim Öffnen des Spiels erscheint für 4,5 Sekunden der Studiovorspann. Überspringe ihn mit **Esc**, **Leertaste**, **Enter**, einem Linksklick oder am Controller mit **A**, **B** oder **Menü**. Mit **Ruhige Lichteffekte** siehst du beim nächsten Start ein kurzes Standbild. Beim Wechsel der Schicht bleibt der Vorspann aus.
 
 **Deine erste Schicht** Das **Plus** neben **Soloschicht** legt ein neues Revier an und speichert es sofort. Wähle **Tutorial starten**. Oben links steht immer die nächste Aufgabe. Mit **Esc → Mehr → Tutorial beenden** kannst du frei weiterspielen. **Tutorial spielen** startet die Anleitung erneut.
 
@@ -227,7 +229,7 @@ Wähle im Titelmenü **Zeitrennen** und oben die Zahl der Mitspieler. Klicke unt
 
 ## Gemeinsam spielen und speichern
 
-Alle brauchen **PT06a**. Öffne **Gemeinsam spielen → Online · Code**. Eine Person hostet, bis zu drei treten bei. Teile den Code nur mit deiner Gruppe. Der Host behält das Revier. **Esc → Speichern und beenden** beendet seine Schicht. Als Gast wählst du **Schicht verlassen**. Die Anleitung **ONLINE-KOOP.txt** liegt bei.
+Alle brauchen **PT06b**. Öffne **Gemeinsam spielen → Online · Code**. Eine Person hostet, bis zu drei treten bei. Teile den Code nur mit deiner Gruppe. Der Host behält das Revier. **Esc → Speichern und beenden** beendet seine Schicht. Als Gast wählst du **Schicht verlassen**. Die Anleitung **ONLINE-KOOP.txt** liegt bei.
 
 ## Wie gebe ich Feedback?
 

@@ -13,7 +13,7 @@
     [string]$OutputName='Gussatelier'
 )
 $ErrorActionPreference='Stop'
-$lichtspielEdition='PT06a'
+$lichtspielEdition='PT06b'
 $lichtspielName='Lichtspiel-'+$lichtspielEdition
 if($ArchiveOnly -and (!$FromCheckedBuild -or $VerifyArchive)) { throw 'Für -ArchiveOnly den geprüften Build mit -FromCheckedBuild auswählen.' }
 if($VerifyArchive) { $FromCheckedBuild=$true }
@@ -207,7 +207,7 @@ if($Revier) {
     # Check the relief, HUD, playback sheets and local music overlay on the
     # extracted copy. Spotify uses synthetic tracks. One silent player at a time.
     $visual=@('Atlas','CleanHud','PocketHelp','Spotify')
-    if($Lichtspiel) { $visual+='ToolWheel','Induction','First','Basic','Gamepad','Signs','Quarry','Plumb','WickGuide','Handbook','Master','Expert','SaveSlots','Completion','Feedback','QuickSolo','Refinement','Survey','Journey','GuestMotion','Motor','MotorAuto','Bench','Foley','Arcade','Express','Finale','Handwork','Cast','Orbit','Cinema','Shoulder','Cup' }
+    if($Lichtspiel) { $visual+='Opening','ToolWheel','Induction','First','Basic','Gamepad','Signs','Quarry','Plumb','WickGuide','Handbook','Master','Expert','SaveSlots','Completion','Feedback','QuickSolo','Refinement','Survey','Journey','GuestMotion','Motor','MotorAuto','Bench','Foley','Arcade','Express','Finale','Handwork','Cast','Orbit','Cinema','Shoulder','Cup' }
     & (Join-Path $PSScriptRoot 'Tests/GoldPlayer.ps1') -Player (Join-Path $copy 'WaxMaxing.exe') -Checks $visual -StopOnFailure -WaitForWorkshop:$Lichtspiel
 }
 if($Online) {

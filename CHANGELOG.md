@@ -1,5 +1,11 @@
 # Änderungen an WaxMaxing
 
+## 0.6.2 · Lichtspiel PT06b · 15. Dezember 2026
+
+- Beim Programmstart führt ein 4,5 Sekunden langer Studiovorspann direkt ins Hauptmenü. Während der Schriftzug stillsteht, lädt die Werkstatt. Die Einstellung **Ruhige Lichteffekte** ersetzt die Kamerafahrt durch ein kurzes Standbild.
+- **Esc**, **Leertaste**, **Enter**, ein Linksklick oder **A**, **B** und **Menü** am Controller überspringen den Vorspann. Die Eingabe löst keine Menüaktion aus.
+- Spielstände und Netzwerkprotokoll **11** bleiben gegenüber PT06a unverändert. Bestehende Reviere und Sicherungen bleiben erhalten. Beende die Schicht vor dem Update und entpacke PT06b in einen neuen Ordner. Im Koop öffnen alle PT06b. Der Host lädt das Revier und teilt zum Wiederbeitritt den neuen Code.
+
 ## 0.6.1 · Lichtspiel PT06a · 15. Dezember 2026
 
 Erste öffentliche Quellfassung. Sie enthält die bisherigen Schichten und die Änderungen seit dem lokalen Test PT06.

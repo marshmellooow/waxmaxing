@@ -247,7 +247,7 @@ namespace WaxMaxing.Play
             if(page==Page.Title)
             {
                 WaxInterface.Panel(new Rect(x,top+161,404,Stage>=6?463:434),true);
-                Write(x+25,top+(Stage>=6?185:204),354,45,Stage>=6?"Lichtspiel · PT06a":"Die Wachswerkstatt",heading);
+                Write(x+25,top+(Stage>=6?185:204),354,45,Stage>=6?"Lichtspiel · PT06b":"Die Wachswerkstatt",heading);
                 if(Stage>=6)
                 {
                     WaxInterface.Seal(new Rect(x+331,top+186,45,45),"mark");

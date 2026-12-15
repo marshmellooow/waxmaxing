@@ -10,7 +10,8 @@
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 if (!$Player) {
-    $choices=@('Builds/Lichtspiel-PT06a/Windows','Reports/Logs/Lichtspiel-PT06a/Builds/M6/Windows',
+    $choices=@('Builds/Lichtspiel-PT06b/Windows','Reports/Logs/Lichtspiel-PT06b/Builds/M6/Windows',
+        'Builds/Lichtspiel-PT06a/Windows','Reports/Logs/Lichtspiel-PT06a/Builds/M6/Windows',
         'Builds/Lichtspiel-PT06/Windows','Reports/Logs/Lichtspiel-PT06/Builds/M6/Windows',
         'Builds/Lichtspiel-PT05c/Windows','Reports/Logs/Lichtspiel-PT05c/Builds/M6/Windows',
         'Builds/Lichtspiel-PT05b/Windows','Reports/Logs/Lichtspiel-PT05b/Builds/M6/Windows',

@@ -1,10 +1,10 @@
-# PT05 to PT05a and back, or PT05a to PT05b with -Music, PT05b to PT05c with -Jazz, PT05c to PT06a with -Expedition.
+# PT05 to PT05a and back, or PT05a to PT05b with -Music, PT05b to PT05c with -Jazz, PT05c to PT06b with -Expedition.
 # Only the pure economy / terrain code runs. No Unity process or player data.
 param([switch]$Music,[switch]$Jazz,[switch]$Expedition)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $oldName=if($Expedition){'Lichtspiel-PT05c'}elseif($Jazz){'Lichtspiel-PT05b'}elseif($Music){'Lichtspiel-PT05a'}else{'Lichtspiel'}
-$newName=if($Expedition){'Lichtspiel-PT06a'}elseif($Jazz){'Lichtspiel-PT05c'}elseif($Music){'Lichtspiel-PT05b'}else{'Lichtspiel-PT05a'}
+$newName=if($Expedition){'Lichtspiel-PT06b'}elseif($Jazz){'Lichtspiel-PT05c'}elseif($Music){'Lichtspiel-PT05b'}else{'Lichtspiel-PT05a'}
 $before=Join-Path $root "Builds/$oldName/Windows/WaxMaxing_Data/Managed"
 $after=Join-Path $root "Builds/$newName/Windows/WaxMaxing_Data/Managed"
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
