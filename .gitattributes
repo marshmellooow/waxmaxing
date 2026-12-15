@@ -1,0 +1,18 @@
+* text=auto
+*.cs text eol=lf
+*.ps1 text eol=crlf
+*.py text eol=lf
+*.md text eol=lf
+*.meta text eol=lf
+*.shader text eol=lf
+*.unity text eol=lf
+*.fbx binary
+*.png binary
+*.jpg binary
+*.wav binary
+*.ogg binary
+*.bytes binary
+*.pdf binary
+.githooks/* text eol=lf
+Tools/Git/* text eol=lf
+ProjectSettings/ProjectSettings.asset text eol=lf filter=wax-settings

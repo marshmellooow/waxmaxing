@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+deny() {
+    echo "$1" >&2
+    exit 1
+}
+# Check the actual index, including files added with the force option.
+if git -c core.quotepath=false ls-files | grep -Eiq '(^|/)(Private|UserSettings|Temp|Builds|Reports|Logs|Library|output|tmp|ThirdParty)/|^Assets/WaxMaxing/(ThirdParty|Art/Donthrukat|Resources/(Industrial|Finale))(/|\.meta$)|^Assets/StreamingAssets/Feedback\.txt|(^|/)\.env(\.|$)|\.(bak|wax|wxc|wxs|probe|sav|pem|pfx|p12|key|keystore|unitypackage|zip|7z|log)$'; then
+    deny 'Lokale Daten, Builds oder lizenzierte Originale sind im Index. Bitte die Dateiliste prüfen.'
+fi
+settings=ProjectSettings/ProjectSettings.asset
+if git ls-files --error-unmatch "$settings" >/dev/null 2>&1; then
+    staged=$(git show ":$settings")
+    if printf '%s\n' "$staged" | grep -Eq '^[[:space:]]*(cloudProjectId|organizationId):[[:space:]]*[^[:space:]]'; then
+        deny 'Unity-Daten im Index. Tools/Configure-Git.ps1 ausführen und ProjectSettings neu vormerken.'
+    fi
+fi
+# Only list file names on a match, never the value.
+result=0
+git grep --cached -IlEi -e '([A-Z]:[\\/]+Users[\\/]|/(Users|home)/[^/ ]+/|github_pat_[[:alnum:]_]{20,}|gh[pousr]_[[:alnum:]]{28,}|BEGIN ([A-Z]+ )?PRIVATE KEY|cryptpad\.fr/form/#/2/form/(edit|view)/[[:alnum:]_+-]{20,})' -- . || result=$?
+case $result in
+    1) ;;
+    0) deny 'Bitte persönliche Pfade, Schlüssel oder Formularlinks aus dem Index entfernen.' ;;
+    *) deny 'Git konnte den Index nicht prüfen.' ;;
+esac

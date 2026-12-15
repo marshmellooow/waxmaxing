@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+heading=$(head -n 1 "$1")
+if ! printf '%s\n' "$heading" | grep -Eq '^(feat|fix|docs|test|refactor|perf|build|chore|style|revert|ci)\([a-z0-9-]+\)!?: [^[:space:]].*$' || [ "${#heading}" -gt 80 ]; then
+    echo 'Bitte Typ(Bereich) und kurzen Betreff verwenden. Beispiel: fix(koop): Erhalte Sprunghöhe des Gasts' >&2
+    exit 1
+fi

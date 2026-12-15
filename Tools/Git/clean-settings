@@ -1,0 +1,3 @@
+#!/bin/sh
+# Strip the local Unity Services binding from Git's copy only.
+sed -E 's/^(  (cloudProjectId|organizationId):).*/\1/;s/^  cloudEnabled:.*/  cloudEnabled: 0/;s/^  projectName:.*/  projectName: WaxMaxing/'
