@@ -1,0 +1,81 @@
+WAXMAXING  ·  LICHTSPIEL  ·  PT05b
+Eine Schicht für zwei bis vier Personen
+
+VOR DEM START
+Alle entpacken die ganze ZIP auf dem eigenen PC, starten
+Windows\WaxMaxing.exe und sehen im Titel „Lichtspiel · PT05b“.
+Für einen stummen Start verwendet ihr WaxMaxing.exe -waxSilent.
+Der Host kann euer bisheriges PT05- oder PT05a-Revier weiterspielen.
+
+DU HOSTEST
+1. Wähle dein Revier oder lege unter „Revier wechseln“ ein neues an.
+2. Öffne „Gemeinsam spielen“ → „Online · Code“ → „Online-Schicht hosten“.
+3. Wähle „Code kopieren“. Teile den sechsstelligen Code privat mit
+   deiner Gruppe. Während der Schicht findest du ihn mit Esc wieder.
+4. Bleib bis zum Schluss im Spiel. Das Revier liegt bei dir auf dem PC.
+   „Speichern und beenden“ beendet die gemeinsame Schicht für alle.
+
+DU TRITTST BEI
+1. Kopiere den aktuellen Code aus der Nachricht des Hosts.
+2. Öffne „Gemeinsam spielen“ → „Online · Code“ → „Einfügen“ → „Beitreten“.
+   Du kannst den Code auch eintippen.
+3. Mit Esc → „Schicht verlassen“ steigst du aus. Solange dein Platz frei
+   ist, kannst du mit dem Code wiederkommen. Nach einem Neustart der
+   Online-Schicht brauchst du einen neuen Code.
+
+GEMEINSAMER OFEN
+Öffnet Tab → Werkstatt → Doppelschnecke. Ein Häkchen bei Ofentempo I
+gilt für alle. Der Balken zählt, wie viel Wachs ihr zusammen in diesem
+Revier abgebaut habt. Wählt „Als Bauziel setzen“, um den Rest zu sehen.
+Ab 4.400 WU kann der Host für 430 Münzen aus der Werkstattkasse kaufen.
+Gäste können den Ausbau vorschlagen. Eine Person kauft für das Team.
+
+EUER GEMEINSAMES ZIEL
+• J → „Hauptziel“ zeigt die nächste Aufgabe. Unter Tab → „Forschung“
+  seht ihr euren gemeinsamen Abbau und den Anteil jeder nötigen Sorte.
+  Stufe 2 braucht 7.000 WU insgesamt, davon 380 WU Honigwachs.
+• H → „Automatik“ erklärt den Autopiloten. Ab Stufe 2 reichen 600 WU
+  mit Fahrzeugen. Ab Stufe 3 geht es auch ohne eigene Fahrt.
+  Ein Auftrag startet eine Maschine. Der Host verwaltet den Abbauplan.
+• Ab Stufe 3 könnt ihr das Signal orten. Nach der Bergung drücken
+  alle im Revier einzeln R, um den gemeinsamen Start zu bestätigen.
+
+FIGUREN UND KAMERAS
+• Nehmt vor dem Start zwei verschiedene Figuren. Wechseln könnt ihr auch
+  im Spiel über Esc → „Mehr“ → „Meine Figur“ → „Übernehmen“.
+• Stellt euch gegenüber. Drücke C und schwenke die Maus im Stand zur
+  Seite. Deine Figur schaut für die Gruppe weiterhin nach vorn.
+  Laufe los und beobachte, wie die Kamera hinter die Figur zurückkehrt.
+• Bleib stehen und wähle Esc → „Einstellungen“ → „Spielansicht“.
+  Probiere dort die Vorschau der AFK-Kamera. Die anderen spielen weiter.
+  Beende die Kamerafahrt, indem du die Maus bewegst.
+
+FINDET EUCH WIEDER
+• Entfernt euch ein Stück voneinander. Öffnet mit M die Revierkarte.
+  Klickt im „Überblick“ auf „Host“ oder einen Gast. Wechselt zwischen
+  2,5D und 3D und schließt die Karte. Folgt dem Symbol bis zum Ofen.
+• Geht auf „Pastillen“ und wählt ein Siegel. „Wirkung ansehen“ öffnet
+  den passenden Film. Zum Einstecken dient E, zum Nachschauen I,
+  zum Aktivieren V. Die Dose gehört deiner Figur.
+• Im Koop laufen Ofen, Fahrzeuge und aktive Wirkungen weiter, auch wenn
+  du eine Karte oder einen Film ansiehst. Sprecht euch kurz ab.
+• Habt ihr schon Fahrzeuge, kann eine Person fahren und eine zweite
+  über „Mitfahren“ zusehen. Öffnet unterwegs mit M die Karte und prüft
+  ein Fahrziel. Für eine gemeinsame Schicht braucht ihr ein reguläres
+  Revier. Die F8-Testschicht und die Generalprobe bleiben lokal.
+
+WERKSRADIO
+Unter Esc → Einstellungen → Ton wählt jede Person ihren Sender und die
+eigene Lautstärke. „Von vorn“ startet den Titel neu. Spielt auf deinem
+PC Spotify, kann das Radio automatisch verstummen. Die Automatik
+schaltest du dort bei Bedarf aus.
+
+WENN DER BEITRITT NICHT KLAPPT
+Prüft Version, freien Platz und aktuellen Code. Für Unity Relay braucht
+ihr Internet. Das Spiel meldet euch automatisch anonym an. Ein eigenes
+Unity-Konto ist nicht nötig. Im selben Netzwerk steht auch „Direkt / LAN“
+mit der lokalen Adresse des Hosts zur Verfügung. Solo funktioniert offline.
+
+Speichere deine eigene Kopie von FAQ-und-Feedback.pdf. Gib bei Fehlern
+Rolle, Gruppengröße und letzten Schritt an. Lass Einladungscodes, Adressen
+und persönliche Daten weg.

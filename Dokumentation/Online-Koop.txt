@@ -1,0 +1,41 @@
+WAXMAXING  ·  GUSSATELIER  ·  PT02
+Eine gemeinsame Schicht für 2 bis 4 Personen
+
+Alle entpacken dieselbe PT02-ZIP in einen eigenen Ordner und starten
+WaxMaxing.exe einmal auf ihrem Windows-PC. Im Titel muss PT02 stehen.
+
+DU HOSTEST
+1. Wähle dein Revier oder lege unter „Revier wechseln“ ein neues an.
+2. Wähle „Gemeinsam spielen“ → „Online · Code“ → „Online-Schicht hosten“.
+3. Mit „Code kopieren“ holst du den sechsstelligen Code. Schick ihn privat
+   an deine Gruppe. Im Spiel findest du den Code mit Esc wieder.
+4. Bleib im Spiel. Das Revier liegt bei dir. Zum Schluss wählst du
+   Esc → „Speichern und Schicht beenden“. Dann endet die Runde für alle.
+
+DU SPIELST MIT
+1. Kopiere den aktuellen Code aus der Nachricht des Hosts.
+2. Wähle „Gemeinsam spielen“ → „Online · Code“ → „Einfügen“ → „Beitreten“.
+   Du kannst den Code auch direkt eingeben.
+3. Wenn du rausfliegst, kannst du mit demselben Code wieder beitreten,
+   solange der Host die Schicht offen hält und noch ein Platz frei ist.
+
+EURE ERSTE AUFGABE
+Schneidet nebeneinander Wachs mit der linken Maustaste. Seht ihr beide
+die Kerben des anderen? Bringt zusammen 12 WU zum Ofen und drückt E.
+Danach kann einer am Ofen mit F eine eigene Klinge entwerfen.
+
+WENN ES HAKT
+• Das Passwort der Downloadseite gehört in den Browser. Den Spielcode
+  liefert der Host. Nach einem Neustart der Schicht gibt es einen neuen.
+• Prüft die Version PT02 auf allen PCs. Es gibt drei Gastplätze.
+• Online braucht ihr Internet. Das Spiel meldet euch dafür automatisch
+  anonym bei Unity an und verbindet euch über Unity Relay. Ein eigenes
+  Unity-Konto, ein VPN oder eine Portfreigabe am Router sind dafür unnötig.
+• Im gleichen Netzwerk könnt ihr „Direkt / LAN“ mit der lokalen IP des
+  Hosts verwenden. Allein funktioniert „Soloschicht beginnen“ offline.
+
+FEEDBACK
+Füllt FAQ-und-Feedback.pdf aus, speichert eine Kopie und schickt sie
+privat an die Testleitung. Bei Verbindungsproblemen helfen eure Rolle,
+die Gruppengröße und der genaue Schritt. Lasst Einladungscode, Passwort,
+IP-Adressen und persönliche Daten weg.

@@ -1,0 +1,49 @@
+WAXMAXING  ·  FUHRPARK  ·  PT03
+Eine gemeinsame Schicht für zwei bis vier Personen
+
+VORBEREITEN
+Alle entpacken die ganze ZIP und starten Windows\WaxMaxing.exe.
+Auf jedem PC muss im Titel „Fuhrpark · PT03“ stehen. Eine ältere
+Fassung kann die neuen Aufträge und Fahrzeugdaten nicht lesen.
+
+DU HOSTEST
+1. Wähle dein Revier oder lege unter „Revier wechseln“ ein neues an.
+2. Wähle „Gemeinsam spielen“ → „Online · Code“ → „Online-Schicht hosten“.
+3. Über „Code kopieren“ holst du den sechsstelligen Code. Schick ihn
+   privat an die Gruppe. Im Spiel findest du ihn mit Esc wieder.
+4. Das gemeinsame Revier liegt bei dir. Bleib bis zum Schluss im Spiel.
+   Esc → „Speichern und Schicht beenden“ beendet die Runde für alle.
+
+DU SPIELST MIT
+1. Kopiere den aktuellen Code aus der Nachricht des Hosts.
+2. Wähle „Gemeinsam spielen“ → „Online · Code“ → „Einfügen“ → „Beitreten“.
+   Den Code kannst du auch eintippen.
+3. Du kannst mit demselben Code wiederkommen, solange die Schicht offen
+   ist und ein Platz frei bleibt. Bei einem Neustart gibt es einen neuen.
+
+SO TESTET IHR DEN FUHRPARK
+• Nutzt für eine kurze Runde ein echtes Revier ab Stufe 1 mit 900 WU.
+  Die F8-Testschicht und die Probe fürs Finale bleiben lokal.
+• Öffnet mit H den Fuhrpark. Eine Person aktiviert die Flotte. Eine
+  steuert, eine schaut über „Mitfahren“ zu und prüft die Spur auf der
+  Revierkarte. Wechselt mit E die Steuerung zurück zur eigenen Figur.
+• Ab Stufe 2 und 600 WU aus Fahrzeugen oder ab Stufe 3 könnt ihr die
+  Flächen einzeln verteilen. Der Host kann im Abbauplan eine Maschine
+  für euch frei lassen und die übrigen ein gemeinsames Ziel abfahren lassen.
+• Der Host verwaltet den Abbauplan und die Werkpost. Über die Abholung
+  aus eurer eigenen Tasche und persönliche Käufe entscheidet ihr selbst.
+• Für eine automatische Bergung wählt der Host das Ziel „Startplatz“.
+  Eine Person plant ab Stufe 3 unter „Plan ansehen“ den Hochtemperaturkern
+  ein oder kauft ihn selbst. Ein Kern genügt für das ganze Revier.
+• Prüft nach einem Wiedereinstieg, ob ihr dieselben Spuren, Aufträge und
+  Ladungen seht. Zum Abheben müssen sich alle im Revier mit R bereitmelden.
+
+VERBINDUNG UND FEEDBACK
+Online nutzt das Spiel Internet und eine automatische anonyme Anmeldung
+bei Unity Relay. Ein eigenes Unity-Konto ist dafür nicht nötig. Im gleichen
+Netzwerk geht auch „Direkt / LAN“ mit der lokalen IP-Adresse des Hosts.
+„Soloschicht beginnen“ funktioniert offline.
+
+Füllt FAQ-und-Feedback.pdf aus und speichert eine eigene Kopie. Nennt
+bei Problemen eure Rolle, die Gruppengröße und den genauen Schritt.
+Bitte keine Einladungscodes, IP-Adressen oder persönlichen Daten angeben.
