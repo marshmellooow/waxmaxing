@@ -82,6 +82,7 @@ namespace WaxMaxing.Play
 
         void OnDestroy()
         {
+            FinishOpening();
             if(toolSector) Destroy(toolSector);
             CloseSpotify();
             ClosePhoto();
@@ -191,7 +192,8 @@ namespace WaxMaxing.Play
                     yield return CareerFrames(dir,report);
                 if(Array.IndexOf(args,"-waxInterfaceCheck")>=0)
                     yield return InterfaceFrames(dir,report);
-                if(Array.IndexOf(args,"-waxGoldCheck")>=0) yield return GoldFrames(dir,report);
+                if(Array.IndexOf(args,"-waxOpeningCheck")>=0) yield return OpeningFrames(dir,report);
+                else if(Array.IndexOf(args,"-waxGoldCheck")>=0) yield return GoldFrames(dir,report);
                 else if(Array.IndexOf(args,"-waxSpotifyCheck")>=0 || Array.IndexOf(args,"-waxSpotifyLiveCheck")>=0 ||
                     Array.IndexOf(args,"-waxSpotifyRemoteCheck")>=0 || Array.IndexOf(args,"-waxSpotifyFilmCheck")>=0)
                     yield return SpotifyFrames(dir,report,Array.IndexOf(args,"-waxSpotifyLiveCheck")>=0,

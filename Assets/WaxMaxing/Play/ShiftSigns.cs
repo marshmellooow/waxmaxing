@@ -88,7 +88,7 @@ namespace WaxMaxing.Play
 
         void KeySoundAt(Rect r,bool click)
         {
-            if(!sound || visualCheck || !GUI.enabled) return;
+            if(!sound || opening!=null || visualCheck || !GUI.enabled) return;
             if(click) sound.KeySound(true);
             else if(Event.current.type==EventType.Repaint && r.Contains(PadPointer.Position))
             {

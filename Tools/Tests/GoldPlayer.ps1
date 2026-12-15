@@ -25,7 +25,7 @@ if (!$Player) {
 $exe=(Resolve-Path -LiteralPath $Player).Path
 if ((Split-Path -Leaf $exe) -ne 'WaxMaxing.exe') { throw 'Bitte einen gebauten Windows-Player angeben.' }
 $available=@(
-    'First','Basic','Gold','Atlas','CleanHud','PocketHelp','Roll','Fracture','Sun','Melt','Bench','Survey','Press','Runner','Master','Expert','SaveSlots','Completion','Feedback','QuickSolo',
+    'Opening','First','Basic','Gold','Atlas','CleanHud','PocketHelp','Roll','Fracture','Sun','Melt','Bench','Survey','Press','Runner','Master','Expert','SaveSlots','Completion','Feedback','QuickSolo',
     'Forge','Arcade','Quarry','Plumb','Fleet','Colleague','Studio','Honours','Shoulder','Motion',
     'Handbook','Refinement','Gamepad','Interface','Career','Express','Trail','Ride','Skate','Opponent','Cup',
     'Photo','Signs','Motor','MotorCampaign','MotorAuto','Save','Wire','Rehearsal',

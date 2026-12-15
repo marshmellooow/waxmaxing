@@ -134,8 +134,12 @@ namespace WaxMaxing.Play
             if(!Application.isBatchMode) QualitySettings.maxQueuedFrames=2;
             if(!Application.isBatchMode && !visualCheck && !benchmarking && localSeat==0) RestoreDisplay(args);
             Application.runInBackground=true;
+            if(Stage>=6 && !Application.isBatchMode && localSeat==0 &&
+                (!TemporaryRadio || (visualCheck && Array.IndexOf(args,"-waxOpeningCheck")>=0)))
+                BeginOpening();
             LoadStep("Die Werkstatt öffnet","Werkhalle aufbauen",0,4);
             yield return null;
+            while(opening!=null && !opening.CanLoad) yield return null;
             site=gameObject.AddComponent<Workshop>();
             // The title and locker room have their own artwork. Prepare the playable field only once, on entry.
             if(Stage<6 || visualCheck) field=NewField(1);
@@ -175,6 +179,13 @@ namespace WaxMaxing.Play
             LoadStep("Die Werkstatt öffnet","Werkstatt bereit",4,4);
             yield return null;
             SetPage(Page.Title);
+            if(opening!=null)
+            {
+                while(!opening.Done) yield return null;
+                // Consume the entire skip frame, including its later IMGUI mouse event.
+                yield return null;
+                FinishOpening();
+            }
             if((crewCheck || benchmarking) && !Application.isBatchMode && Array.IndexOf(args,"-waxOffscreen")>=0)
                 SetProofTarget(Screen.width,Screen.height);
             if(crewCheck) StartCoroutine(RunCrewCheck());
@@ -255,7 +266,7 @@ namespace WaxMaxing.Play
             page=dest; toggled=false;
             bool captured=dest==Page.Game || dest==Page.Driving;
             Cursor.lockState=captured ? CursorLockMode.Locked : CursorLockMode.None;
-            Cursor.visible=!captured && !gamepad.Active;
+            Cursor.visible=opening==null && !captured && !gamepad.Active;
             if(dest!=Page.Game) gamepad.StopFeedback();
         }
         void StartOwner()
@@ -426,6 +437,7 @@ namespace WaxMaxing.Play
         }
         void Update()
         {
+            if(opening!=null) { TickOpening(); return; }
             RestoreMotorEye();
             ReturnToEye();
             ReturnFromTalk();

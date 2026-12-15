@@ -96,6 +96,15 @@ namespace WaxMaxing.Play
         void PaintWithPointer()
         {
             var e=Event.current;
+            if(opening!=null)
+            {
+                if(e.type!=EventType.Repaint) return;
+                // Paint the real menu behind the opening, with no live pointer or button events.
+                bool ready=page==Page.Title;
+                if(ready) DrawInterface();
+                opening.Draw(ready);
+                return;
+            }
             if(!menuCursor)
             {
                 PadPointer.Cancel(); padClick=-1; padEventPending=false;
