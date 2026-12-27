@@ -6,7 +6,17 @@ namespace WaxMaxing.Domain
     public sealed class PlayerAccount
     {
         internal readonly int[] Cargo = new int[Economy.MaterialCount];
-        internal ulong Upgrades;
+        readonly Economy book;
+        ulong upgrades;
+        internal ulong Upgrades
+        {
+            get { return upgrades; }
+            set
+            {
+                book.OnUpgradesChanged(upgrades, value);
+                upgrades = value;
+            }
+        }
         internal int SecretCapacity;
 
         public string Id { get; private set; }
@@ -82,7 +92,7 @@ namespace WaxMaxing.Domain
         }
         public int ScraperRate { get { return ToolRate(1); } }
         internal bool Owns(UpgradeId id) { return (Upgrades & ShopCatalog.Flag(id)) != 0; }
-        internal PlayerAccount(string id) { Id = id; }
+        internal PlayerAccount(string id, Economy owner) { Id = id; book = owner; }
     }
 
     public sealed partial class Economy
@@ -154,7 +164,7 @@ namespace WaxMaxing.Domain
             if (!accounts.ContainsKey(id))
             {
                 if (accounts.Count >= MaxAccounts) return false;
-                var player=new PlayerAccount(id) { SecretCapacity=secretCapacity };
+                var player=new PlayerAccount(id,this) { SecretCapacity=secretCapacity };
                 // A profile receives its starting kit only once in this world.
                 if(Phase>=2) player.Upgrades=ShopCatalog.Flag(UpgradeId.Scraper)|ShopCatalog.Flag(UpgradeId.Edge1)|
                     ShopCatalog.Flag(UpgradeId.Shovel)|ShopCatalog.Flag(UpgradeId.Bag1);

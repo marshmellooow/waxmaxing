@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 
 namespace WaxMaxing.Domain
 {
@@ -120,7 +119,15 @@ namespace WaxMaxing.Domain
                 Tested=extracted[SampleMaterial[next]], Done=current>=next
             };
         }
-        public bool FinaleUnlocked { get { return Completed || accounts.Values.Any(player=>player.Owns(UpgradeId.FinalHeat)); } }
+        // Departed profiles still count. Loading their upgrades rebuilds the count.
+        int finalHeatOwners;
+        internal void OnUpgradesChanged(ulong before,ulong after)
+        {
+            ulong heat=ShopCatalog.Flag(UpgradeId.FinalHeat);
+            if((before & heat)==(after & heat)) return;
+            finalHeatOwners+=(after & heat)!=0 ? 1 : -1;
+        }
+        public bool FinaleUnlocked { get { return Completed || finalHeatOwners>0; } }
         public int OnlineCount { get { return online.Count; } }
         public string ResearchHint
         {

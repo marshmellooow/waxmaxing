@@ -103,6 +103,7 @@ namespace WaxMaxing.Domain
             var game = new Economy(ReadId(reader),3,seed);
             game.LoadedSchema=schema;
             game.accounts.Clear();
+            game.finalHeatOwners=0;
             game.online.Clear();
             game.WorkshopMoney = ReadBalance(reader);
             game.sharedUpgrades = ReadUpgrades(reader, true, schema);
@@ -114,7 +115,7 @@ namespace WaxMaxing.Domain
             int count = ReadRange(reader, 1, MaxAccounts);
             for (int i = 0; i < count; i++)
             {
-                var player = new PlayerAccount(ReadId(reader));
+                var player = new PlayerAccount(ReadId(reader), game);
                 Require(!game.accounts.ContainsKey(player.Id));
                 player.Money = ReadBalance(reader);
                 player.LastAction = reader.ReadInt64();
