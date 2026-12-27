@@ -29,6 +29,45 @@ namespace WaxMaxing.Play
             VerifyShift(removal!=null && removal.Slot==number,"Löschabfrage "+number);
         }
 
+        IEnumerator ScrollManagedSlots()
+        {
+            VerifyShift(VisibleQuarryRows(30,336,4096)==(0,6) && VisibleQuarryRows(30.5f,336,4096)==(0,7) &&
+                VisibleQuarryRows(51,336,4096)==(1,7) && VisibleQuarryRows(4096*61-336,336,4096)==(4090,4096),
+                "Angeschnittene Reviere und Abstände am Rand der Liste");
+            foreach(int slot in new[]{2,3,4,7,9,16,24,90,900,int.MaxValue}) File.Copy(savePath,QuarryPath(slot));
+            OpenQuarries();
+            yield return WaitForFolio(1);
+            VerifyShift(quarryRows.Count==11 && NextQuarryNumber()==6,"Testschicht 5 belegt einen Platz ohne eigene Zeile");
+
+            var point=new Vector2(370,300);
+            yield return ProofPress(point,true);
+            quarryScroll.y=61;
+            yield return ProofPress(point,false);
+            VerifyShift(browsing==1,"Scrollen beim Drücken darf das nachgerückte Revier nicht auswählen");
+            yield return ProofPress(point,true);
+            quarryScroll.y=122;
+            yield return ProofPress(new Vector2(370,239),false);
+            yield return WaitForFolio(3);
+
+            quarryScroll.y=40;
+            yield return ProofPress(new Vector2(370,547),true);
+            quarryScroll.y=61;
+            yield return ProofPress(new Vector2(270,614),false);
+            VerifyShift(page==Page.Quarries && browsing==3,"Die siebte sichtbare Zeile darf nicht Zurück auslösen");
+            quarryScroll.y=40;
+            yield return PadClick(370,547);
+            yield return WaitForFolio(16);
+            quarryScroll.y=4096*61;
+            yield return PadClick(370,520);
+            yield return WaitForFolio(int.MaxValue);
+            yield return AskManagedSlot(int.MaxValue);
+            yield return PadClick(935,613);
+            VerifyShift(!File.Exists(QuarryPath(int.MaxValue)) && File.Exists(QuarryPath(900)) && quarryRows.Count==10,
+                "Nur das letzte Revier löschen und die Liste neu aufbauen");
+            yield return WaitForFolio(1);
+            SetPage(Page.Title);
+        }
+
         IEnumerator SaveSlotsFrames(string dir,StringBuilder report)
         {
             var sandbox=Path.GetFullPath(Path.Combine(Application.temporaryCachePath,"Bildtest"))+Path.DirectorySeparatorChar;
@@ -58,6 +97,7 @@ namespace WaxMaxing.Play
             File.Copy(first,first+".vor-fuhrpark");
             File.WriteAllText(first+".notiz","Keep");
             OpenQuarries();
+            VerifyShift(quarryRows.Count==1 && quarryRows[0]==1,"Erstes Revier ohne weitere Spielstände");
             yield return WaitForFolio(1);
             yield return CreateManagedSlot(2);
             string second=savePath;
@@ -129,9 +169,10 @@ namespace WaxMaxing.Play
             VerifyShift(firstSeed!=GameSave.Load(first).Seed && !File.Exists(first+".bak") &&
                 !File.Exists(first+".probe") && !File.Exists(second) && !keep.SequenceEqual(File.ReadAllBytes(first)),
                 "Freigewordener Platz enthält keine frühere Schicht");
+            yield return ScrollManagedSlots();
             report.AppendLine("Spielstandverwaltung mit Testprofil. Frische Reviere für Solo und Koop, gezieltes Löschen, " +
                 "Abbruch, Sitzungsschutz, Dateiaustausch, Lesefehler, Sicherung ohne Hauptstand, Testschicht, " +
-                "letzter Platz und Neuanlage geprüft. Koop-Identität und fremde Dateien unverändert.");
+                "letzter Platz, Neuanlage und Scrollen bei gedrückter Taste geprüft. Koop-Identität und fremde Dateien unverändert.");
             gamepad.Clear();
         }
     }

@@ -84,10 +84,16 @@ namespace WaxMaxing.Play
             // Let IMGUI own hit testing and scroll-view clipping. Only the face of the key moves.
             int control=GUIUtility.GetControlID(label.GetHashCode(),FocusType.Passive,r);
             bool clicked = PadPointer.Button(r);
+            ButtonFace(r,label,primary,style,still,control,icon);
+            return clicked;
+        }
+
+        public static void ButtonFace(Rect r,string label,bool primary,GUIStyle style,bool still,int control,string icon=null,bool inside=true)
+        {
             if (Event.current.type == EventType.Repaint)
             {
                 Load();
-                bool hovered = GUI.enabled && r.Contains(PadPointer.Position);
+                bool hovered = inside && GUI.enabled && r.Contains(PadPointer.Position);
                 bool pressed = hovered && (PadPointer.Pressing || GUIUtility.hotControl != 0 && Input.GetMouseButton(0));
                 float elapsed=0;
                 if(sampledKey.HasValue && sampledKey.Value.label==label)
@@ -153,7 +159,6 @@ namespace WaxMaxing.Play
                     finally { style.fontSize=normal; }
                 }
             }
-            return clicked;
         }
 
         public static void Meter(Rect r, float fraction, float time, bool still)
