@@ -124,7 +124,7 @@ namespace WaxMaxing.Play
         {
             if(!networked || !owner || !net.IsConnected || net.PlayerIds.Count<2) return;
             var bytes=economy.Encode();
-            if(reportedBalance!=null && bytes.SequenceEqual(reportedBalance)) return;
+            if(reportedBalance!=null && bytes.AsSpan().SequenceEqual(reportedBalance)) return;
             Publish(Change.Balance,w=>PutBlob(w,bytes));
             reportedBalance=bytes;
         }
