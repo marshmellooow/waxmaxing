@@ -120,6 +120,45 @@ internal static class EconomyChecks
             "Zwei eindeutige Geheimfächer");
         Check(Economy.Decode(game.Encode()).Encode().SequenceEqual(game.Encode()),"M4-Endstand mit mehreren Geheimfunden");
     }
+
+    static void CheckPendingPurchases()
+    {
+        var game = new Economy("host", 6);
+        Check(game.IssueTestFleet() && game.Join("a") && game.Join("b"), "Kaufpläne für zwei Gäste");
+        int order = MotorCommand.Make(MotorAction.Purchase, 0, (int)UpgradeId.Bag2);
+        Check(game.Operate("a", order) && game.Operate("b", order), "Zwei offene Kaufpläne");
+        game.Get("a").Money = 200 * Economy.Coin;
+        Check(game.Buy("a", UpgradeId.Bag2), "Erster Gast kauft vor der Ausführung des Plans");
+        game.Leave("b");
+        byte[] bytes = game.Encode();
+        var copy = Economy.Decode(bytes);
+        Check(copy.Has("a", UpgradeId.Bag2) && copy.PurchasePlan("a") == UpgradeId.None &&
+            copy.PurchasePlan("b") == UpgradeId.Bag2 && copy.Encode().SequenceEqual(bytes),
+            "Nur der offene Kaufplan des abgemeldeten Gasts bleibt im Spielstand");
+    }
+
+    static void CheckSnapshotIds()
+    {
+        string host = new string('x', 64), guest = new string('z', 96);
+        var game = new Economy(host, 6);
+        byte[] first = game.Encode();
+        Check(game.BeginAction(host, 1), "Aktion nach dem ersten Snapshot");
+        byte[] second = game.Encode();
+        Check(Economy.Decode(first).Get(host).LastAction == 0 && Economy.Decode(second).Get(host).LastAction == 1,
+            "Gleich große Snapshots behalten ihren eigenen Stand");
+        Check(game.Join(guest) && game.PickPastille(guest, 0, 0), "Pastille für den Gast mit längster Spieler-ID");
+        Transfer(game, host, 0, 2);
+        Check(Economy.Decode(game.Encode()).IsOnline(guest), "Vollständige Spieler-ID mit 96 Zeichen");
+        game.Leave(guest);
+        Check(game.Join("a.b-0_"), "Nachrücker mit Sonderzeichen in der Spieler-ID");
+        byte[] later = game.Encode();
+        var copy = Economy.Decode(later);
+        Check(copy.Pocket(guest) == PocketWax.Glide && copy.Encode().SequenceEqual(later),
+            "Gemischte Spieler-IDs und Gastinventar ohne Füllbytes");
+        copy.Tick(3000);
+        Check(copy.Get(guest).Money > 0 && copy.Get("a.b-0_").Money == 0, "Charge behält die ursprünglichen Empfänger");
+    }
+
     static void CheckInterruptedTransactions()
     {
         var e=new Economy("host",5);
@@ -311,6 +350,8 @@ internal static class EconomyChecks
         var persisted=Economy.Decode(forge.Encode());
         Check(persisted.Get("host").Blade.IsEmpty && persisted.Get("guest").Blade.Bits==fork &&
             persisted.LastCasting.Bits==fork,"Klingen und letzte Werkstattform bleiben unabhängig erhalten");
+        CheckPendingPurchases();
+        CheckSnapshotIds();
         CheckTreasure();
         CheckScaledWorkshop();
         CheckCampaignProgress();
