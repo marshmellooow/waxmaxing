@@ -11,6 +11,7 @@ namespace WaxMaxing.World
         readonly int width, depth, sectors, seed;
         public readonly float WindX, WindZ;
         const float Units=256f/WaxField.Cell;
+        const float NoiseScale=1f/16777215f;
 
         public DuneStrata(int width,int depth,int seed,byte[] oldWorkings=null)
         {
@@ -24,33 +25,40 @@ namespace WaxMaxing.World
             float spacing=16f+7f*Noise(5,7,87), phase=Noise(3,7,62);
             float cutAX=24+21*Noise(13,5,31),cutAZ=15+13*Noise(12,5,32);
             float cutBX=63+19*Noise(14,3,33),cutBZ=32+12*Noise(11,4,34);
-            for(int z=0;z<depth;z++) for(int x=0;x<width;x++)
+            var broadGrid=new NoiseGrid(this,.035f,.035f,1);
+            var warpGrid=new NoiseGrid(this,.044f,.035f,2);
+            var foldGrid=new NoiseGrid(this,.051f,.039f,3);
+            var lensGrid=new NoiseGrid(this,.067f,.049f,4);
+            var deepGrid=new NoiseGrid(this,.028f,.038f,5);
+            for(int z=0;z<depth;z++)
             {
-                float px=(x+.5f)*WaxField.Cell, pz=(z+.5f)*WaxField.Cell;
-                float broad=Noise(px*.035f,pz*.035f,1);
-                float warp=Noise(px*.044f,pz*.035f,2);
-                float along=px*WindX+pz*WindZ;
-                float ridge=Wave(along/spacing+phase+warp*.69f+broad*.36f,.64f);
-                float shoulder=Wave(along/(spacing*.53f)+phase-broad*.68f,.59f);
+                float pz=(z+.5f)*WaxField.Cell;
                 float arrival=Smooth((pz-1.5f)/8.5f);
-                float surface=arrival*(-1.42f+broad*1.9f+ridge*(1.7f+1.25f*warp)+shoulder*.33f);
-                float fold=Noise(px*.051f,pz*.039f,3);
-                float lens=Noise(px*.067f,pz*.049f,4);
-                float deep=Noise(px*.028f,pz*.038f,5);
-                float honey=surface-(2.05f+1.55f*fold);
-                float jade=honey-(2.25f+2.05f*lens);
-                float resin=jade-(3.15f+2.1f*deep);
-                // Two wind-scoured hollows cut across the bedding and uncover its darker amber lip.
-                float scour=Math.Max(Hollow(px-cutAX,pz-cutAZ,14,8.4f),Hollow(px-cutBX,pz-cutBZ,18,9.6f));
-                surface-=scour*(surface-honey+.52f);
-                float relief=oldWorkings==null?1:ReliefAroundWorkings(x,z,oldWorkings);
-                if(relief<1)
+                float[] broadRow=broadGrid.Row(pz),warpRow=warpGrid.Row(pz);
+                float[] fold=foldGrid.Row(pz),lens=lensGrid.Row(pz),deep=deepGrid.Row(pz);
+                for(int x=0;x<width;x++)
                 {
-                    surface*=relief;
-                    honey=Lerp(-2.5f,honey,relief); jade=Lerp(-5f,jade,relief); resin=Lerp(-8f,resin,relief);
+                    float px=(x+.5f)*WaxField.Cell;
+                    float broad=broadRow[x], warp=warpRow[x];
+                    float along=px*WindX+pz*WindZ;
+                    float ridge=Wave(along/spacing+phase+warp*.69f+broad*.36f,.64f);
+                    float shoulder=Wave(along/(spacing*.53f)+phase-broad*.68f,.59f);
+                    float surface=arrival*(-1.42f+broad*1.9f+ridge*(1.7f+1.25f*warp)+shoulder*.33f);
+                    float honey=surface-(2.05f+1.55f*fold[x]);
+                    float jade=honey-(2.25f+2.05f*lens[x]);
+                    float resin=jade-(3.15f+2.1f*deep[x]);
+                    // Two wind-scoured hollows cut across the bedding and uncover its darker amber lip.
+                    float scour=Math.Max(Hollow(px-cutAX,pz-cutAZ,14,8.4f),Hollow(px-cutBX,pz-cutBZ,18,9.6f));
+                    surface-=scour*(surface-honey+.52f);
+                    float relief=oldWorkings==null?1:ReliefAroundWorkings(x,z,oldWorkings);
+                    if(relief<1)
+                    {
+                        surface*=relief;
+                        honey=Lerp(-2.5f,honey,relief); jade=Lerp(-5f,jade,relief); resin=Lerp(-8f,resin,relief);
+                    }
+                    columns[z*width+x]=new Column { OldFloor=relief==0, Surface=Quantize(surface),Honey=Quantize(honey),
+                        Jade=Quantize(jade),Resin=Quantize(resin) };
                 }
-                columns[z*width+x]=new Column { OldFloor=relief==0, Surface=Quantize(surface),Honey=Quantize(honey),
-                    Jade=Quantize(jade),Resin=Quantize(resin) };
             }
             SettleSlopes(1); SettleSlopes(-1);
             // Include one sample of neighbouring geology in every tile classification.
@@ -112,7 +120,12 @@ namespace WaxMaxing.World
             return Smooth(1-along*along-across*across);
         }
         static float Lerp(float a,float b,float t) { return a+(b-a)*t; }
-        static float Smooth(float t) { t=Math.Max(0,Math.Min(1,t)); return t*t*(3-2*t); }
+        static float Smooth(float t)
+        {
+            if(t<=0) return 0;
+            if(t>=1) return 1;
+            return t*t*(3-2*t);
+        }
         static float Wave(float t,float crest)
         {
             t-=(float)Math.Floor(t);
@@ -127,13 +140,40 @@ namespace WaxMaxing.World
                 return n^(n>>16);
             }
         }
-        float Noise(float x,float z,int channel)
+        float Noise(int x,int z,int channel) { return (Hash(x,z,channel)>>8)*NoiseScale; }
+
+        // All columns at the same x share the horizontal interpolation on each coarse row.
+        // Keep the unscaled values until after the second interpolation to preserve rounding.
+        sealed class NoiseGrid
         {
-            int ix=(int)Math.Floor(x),iz=(int)Math.Floor(z);
-            float tx=Smooth(x-ix),tz=Smooth(z-iz);
-            const float scale=1f/16777215f;
-            return Lerp(Lerp(Hash(ix,iz,channel)>>8,Hash(ix+1,iz,channel)>>8,tx),
-                Lerp(Hash(ix,iz+1,channel)>>8,Hash(ix+1,iz+1,channel)>>8,tx),tz)*scale;
+            readonly float[] lines,row;
+            readonly float stepZ;
+
+            public NoiseGrid(DuneStrata source,float stepX,float stepZ,int channel)
+            {
+                this.stepZ=stepZ;
+                int width=source.width, count=(int)((source.depth-.5f)*WaxField.Cell*stepZ)+2;
+                lines=new float[width*count];
+                row=new float[width];
+                for(int x=0;x<width;x++)
+                {
+                    float gx=(x+.5f)*WaxField.Cell*stepX;
+                    int ix=(int)gx;
+                    float tx=Smooth(gx-ix);
+                    for(int z=0;z<count;z++)
+                        lines[z*width+x]=Lerp(source.Hash(ix,z,channel)>>8,source.Hash(ix+1,z,channel)>>8,tx);
+                }
+            }
+
+            public float[] Row(float pz)
+            {
+                float gz=pz*stepZ;
+                int iz=(int)gz;
+                float tz=Smooth(gz-iz);
+                for(int x=0,i=iz*row.Length;x<row.Length;x++,i++)
+                    row[x]=Lerp(lines[i],lines[i+row.Length],tz)*NoiseScale;
+                return row;
+            }
         }
         // Coordinates are relative to the workshop deck. Each sample lives at its voxel centre.
         public int SignedFill(int x,int relativeY,int z)
@@ -142,7 +182,15 @@ namespace WaxMaxing.World
             if(column.OldFloor && relativeY==-1) return 255;
             return column.Surface-(relativeY*256+128);
         }
-        public int TopRow(int x,int z) { return (columns[z*width+x].Surface-129)>>8; }
+        // A sample exactly on the surface has zero fill.
+        static int TopRow(short surface) { return (surface-129)>>8; }
+        public int TopRow(int x,int z) { return TopRow(columns[z*width+x].Surface); }
+        public int LowestTopRow()
+        {
+            short min=short.MaxValue;
+            foreach(short surface in lowest) if(surface<min) min=surface;
+            return TopRow(min);
+        }
         public WaxPoint SurfaceNormal(int gx,int gz)
         {
             int a=(gz-1)*width+gx-1,b=a+width;

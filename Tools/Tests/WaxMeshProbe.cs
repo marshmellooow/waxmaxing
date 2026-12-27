@@ -86,8 +86,8 @@ internal static class WaxMeshProbe
             writer.Flush();stream.FlushFinalBlock();
             string signature=BitConverter.ToString(hash.Hash).Replace("-","");
             Console.WriteLine("sha256="+signature+" builds="+builds+" vertices="+vertices+" warmth="+heated+" indices="+indices);
-            // The two target runtimes round some floating-point operations differently.
-            string reference=Type.GetType("Mono.Runtime")!=null ?
+            // Only 32-bit Mono rounds these samples differently from the two 64-bit runtimes.
+            string reference=IntPtr.Size==4 && Type.GetType("Mono.Runtime")!=null ?
                 "75EF51558CE516448916CE31AB8EED3452EBD8163EF64146CF22BE8793265BA2" :
                 "8386D2E2F3A7A88E0FB21F767326073EAB05DA200C5696C28AE801BFDE15A7EF";
             if(signature!=reference)
