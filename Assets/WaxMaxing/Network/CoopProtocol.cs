@@ -18,6 +18,7 @@ namespace WaxMaxing.Network
         const int MaxBaseBytes = 4 * 1024 * 1024;
         const int SparseOverhead = sizeof(long) + sizeof(int) + sizeof(uint);
         const int EditBytes = sizeof(int) + 1;
+        const byte SparseWithConfirmation = 2;
         const int MaxStateBytes = 32 * 1024 * 1024;
         // Keep joins conservative. Live changes need enough room for four
         // tools at 8 Hz and a delayed acknowledgement on long Relay paths.
@@ -42,7 +43,7 @@ namespace WaxMaxing.Network
             public int Commands, Poses;
             public readonly Queue<Transfer> Stream = new Queue<Transfer>();
             public int WaitingBytes;
-            public long Sent, Ack, BaseRevision;
+            public long Sent, Ack, BaseRevision, ConfirmFrom;
         }
 
         readonly CoopIdentity identity;
@@ -55,12 +56,13 @@ namespace WaxMaxing.Network
         byte[] largeBase;
         long baseRevision;
         long revision, receivedFrames;
-        bool awaitingSnapshot;
+        bool awaitingSnapshot, sparseConfirmed;
         public bool Connected { get; private set; }
         public string HostId { get; private set; }
         public IList<string> Members { get { return members.AsReadOnly(); } }
         public long BytesSent { get; private set; }
         public long BytesReceived { get; private set; }
+        // Counts savings when queued, even if a later snapshot replaces the transfer.
         public long PayloadBytesSaved { get; private set; }
 
         public Func<byte[]> Capture;
@@ -113,7 +115,7 @@ namespace WaxMaxing.Network
             peers.Clear();
             receiving = null;
             largeBase = null;
-            awaitingSnapshot = false;
+            awaitingSnapshot = sparseConfirmed = false;
             receivedFrames = 0;
             foreach (var id in members.ToArray()) RemoveMember(id);
         }
@@ -202,8 +204,13 @@ namespace WaxMaxing.Network
                     break;
                 case Kind.Compression:
                     if (compression && size==1 && reader.ReadByte()==1) peer.PackedUpdates=true;
-                    if (compression && size==2 && reader.ReadByte()==(byte)Kind.SparseDelta && reader.ReadByte()==1)
-                        peer.SparseUpdates=true;
+                    if (compression && !peer.SparseUpdates && size == 2 && reader.ReadByte() == (byte)Kind.SparseDelta)
+                    {
+                        // The first sparse guests cache without waiting for confirmation.
+                        byte mode = reader.ReadByte();
+                        peer.SparseUpdates = mode == 1 || mode == SparseWithConfirmation;
+                        if (mode == SparseWithConfirmation) peer.ConfirmFrom = revision + 1;
+                    }
                     break;
             }
         }
@@ -239,11 +246,15 @@ namespace WaxMaxing.Network
                     if (compression && HostId==null)
                     {
                         Send(0,Kind.Compression,new byte[]{1});
-                        Send(0,Kind.Compression,new byte[]{(byte)Kind.SparseDelta,1});
+                        Send(0,Kind.Compression,new byte[]{(byte)Kind.SparseDelta,SparseWithConfirmation});
                     }
                     HostId = roster[0];
                     foreach (var id in members.ToArray()) if (!roster.Contains(id)) RemoveMember(id);
                     foreach (var id in roster) AddMember(id);
+                    break;
+                case Kind.Compression:
+                    if (compression && HostId != null && size == 2 && reader.ReadByte() == (byte)Kind.SparseDelta &&
+                        reader.ReadByte() == SparseWithConfirmation) sparseConfirmed = true;
                     break;
                 case Kind.Presence:
                     if (size <= 64 || size > 256 || Presence == null) break;
@@ -268,7 +279,7 @@ namespace WaxMaxing.Network
             int count = size - 16;
             if (kind==Kind.PackedDelta && (!compression || total<24 || total>MaxPackBytes-MinSaving))
                 throw new InvalidDataException();
-            if (kind == Kind.SparseDelta && (!compression || offset != 0 || total < SparseOverhead ||
+            if (kind == Kind.SparseDelta && (!sparseConfirmed || offset != 0 || total < SparseOverhead ||
                 total > PieceBytes || (total - SparseOverhead) % EditBytes != 0))
                 throw new InvalidDataException();
             if (version < 0 || total < 0 || total > MaxStateBytes || offset < 0 ||
@@ -315,7 +326,7 @@ namespace WaxMaxing.Network
                     }
                     data = ExpandSparse(data);
                 }
-                if (compression && CanCache(data.Length))
+                if (sparseConfirmed && CanCache(data.Length))
                 {
                     largeBase = data;
                     baseRevision = version;
@@ -544,6 +555,15 @@ namespace WaxMaxing.Network
                 {
                     var transfer = peer.Stream.Peek();
                     if(peer.Sent-peer.Ack >= (transfer.Kind==Kind.Snapshot?SnapshotWindow:LiveWindow)) break;
+                    // Confirm on the ordered stream just before the first eligible base.
+                    // Older transfers may already be queued when the offer arrives.
+                    if (peer.ConfirmFrom != 0 && transfer.Revision >= peer.ConfirmFrom &&
+                        transfer.Kind == Kind.Delta && CanCache(transfer.Data.Length))
+                    {
+                        peer.ConfirmFrom = 0;
+                        Send(pair.Key, Kind.Compression, new byte[] { (byte)Kind.SparseDelta, SparseWithConfirmation });
+                        continue;
+                    }
                     int count = Math.Min(PieceBytes, transfer.Data.Length - transfer.Offset);
                     using (var bytes = new MemoryStream(16 + count))
                     using (var writer = new BinaryWriter(bytes))

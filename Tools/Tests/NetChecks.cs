@@ -332,9 +332,11 @@ class NetChecks
     {
         games.Clear();network.Clear();ordered.Clear();rejected.Clear();
         Add(0,0,true);
-        // A gzip-only guest announces compression with just the original one-byte body.
+        // Hold the sparse offer so guest one initially uses gzip only.
+        byte[] offer=null;
         Add(1,1,true).Net.Transmit=(to,data,reliable)=>{
-            if(data[0]!=10 || data.Length==2) Transmit(1,to,data,reliable);
+            if(data[0]==10 && data.Length==3) offer=data;
+            else Transmit(1,to,data,reliable);
         };
         Add(2,2,true);Add(3,3,true);Run(8);
         SameWorld();
@@ -398,6 +400,44 @@ class NetChecks
         host.Net.DropConnection(2);games[2].Net.Close();
         host.Net.AddConnection(2);Run(8);
         CheckFreshBase();
+        DelayedSparseOffer(offer);
+    }
+
+    static void DelayedSparseOffer(byte[] offer)
+    {
+        var guest=games[1].Net;
+        var cache=typeof(CoopProtocol).GetField("largeBase",System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic);
+        Check(offer!=null && cache.GetValue(guest)==null,"gzip-only connection retained a large receipt");
+        int confirmations=0,patches=0,restores=games[1].Restores;
+        host.Net.Transmit=(to,data,reliable)=>{
+            if(to==1 && data[0]==10)
+            {
+                Check(reliable && data.SequenceEqual(offer),"sparse confirmation");
+                confirmations++;
+            }
+            if(to==1 && data[0]==12) patches++;
+            Transmit(0,to,data,reliable);
+        };
+        // A partially sent receipt and one still queued predate the offer.
+        host.Net.Publish(State(new byte[0],false));
+        host.Net.Publish(State(new byte[0],false));host.Net.Tick();
+        host.Net.Receive(1,offer);Run(4);
+        Check(confirmations==0 && cache.GetValue(guest)==null,"premature sparse confirmation");
+        host.Net.Publish(State(new byte[0],false));
+        host.Economy.CreditWax(keys[0].Id,0,1);
+        host.Net.Publish(State(new byte[0],false));Run(4);
+        Check(confirmations==1 && patches==1 && cache.GetValue(guest)!=null &&
+            games[1].Restores==restores,"confirmed sparse stream");
+        SameWorld();
+
+        // The same handle now connects without negotiating sparse updates.
+        host.Net.DropConnection(1);guest.Close();
+        host.Net.AddConnection(1);Run(8);
+        host.Net.Publish(State(new byte[0],false));Run(4);
+        Check(confirmations==1 && patches==1 && cache.GetValue(guest)==null,"stale sparse confirmation");
+        Check(games[1].Restores==restores+1 && rejected.Count==0,"sparse negotiation rejected");
+        SameWorld();
     }
 
     static void CheckFreshBase()
