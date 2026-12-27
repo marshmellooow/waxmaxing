@@ -27,7 +27,7 @@ namespace WaxMaxing.World
         sealed class Region
         {
             public readonly int X0,Y0,Z0,X1,Y1,Z1,Threshold;
-            public readonly Dictionary<int,int> Last=new Dictionary<int,int>(), Removed=new Dictionary<int,int>();
+            readonly Dictionary<int,int> removed=new Dictionary<int,int>();
             readonly Dictionary<int,int[]> previousLayers=new Dictionary<int,int[]>();
             readonly int[] removedByLayer;
             int[] originalByLayer;
@@ -39,7 +39,7 @@ namespace WaxMaxing.World
                 X0=x0;Y0=y0;Z0=z0;X1=x1;Y1=y1;Z1=z1;Threshold=threshold;
                 if(shaft) removedByLayer=new int[y1-y0];
             }
-            public int Measure(WaxField w)
+            public int Measure(WaxField w,int since)
             {
                 int dim=WaxField.Chunk;
                 if(originalMass==0)
@@ -62,8 +62,8 @@ namespace WaxMaxing.World
                 for(int cy=Y0/dim;cy<=(Y1-1)/dim;cy++)
                 for(int cx=X0/dim;cx<=(X1-1)/dim;cx++)
                 {
-                    int key=w.ChunkId(cx,cy,cz),rev=w.ChunkRevision(key),last;
-                    if(rev==0 || Last.TryGetValue(key,out last) && last==rev) continue;
+                    int key=w.ChunkId(cx,cy,cz),rev=w.ChunkRevision(key);
+                    if(rev==0 || (since>=0 && rev<=since)) continue;
                     int mass=0,previous;
                     int[] layers=null;
                     if(removedByLayer!=null)
@@ -81,8 +81,8 @@ namespace WaxMaxing.World
                         mass+=row;
                         if(layers!=null) { layers[y%dim]+=row; removedByLayer[y-Y0]+=row; }
                     }
-                    Removed.TryGetValue(key,out previous);
-                    TotalRemoved+=mass-previous; Last[key]=rev; Removed[key]=mass;
+                    removed.TryGetValue(key,out previous);
+                    TotalRemoved+=mass-previous; removed[key]=mass;
                 }
                 int progress=(int)Math.Min(100,TotalRemoved*10000L/((long)originalMass*Threshold));
                 WorstLayer=-1;
@@ -145,19 +145,43 @@ namespace WaxMaxing.World
             return world;
         }
 
+        // A cut just outside the half-open box can expose a face inside it.
+        static bool ChangedSince(WaxField w,int since,int x0,int y0,int z0,int x1,int y1,int z1)
+        {
+            if(since<0) return true;
+            const int dim=WaxField.Chunk;
+            int cx0=Math.Max(0,x0-1)/dim, cx1=Math.Min(w.Width-1,x1)/dim;
+            int cy0=Math.Max(0,y0-1)/dim, cy1=Math.Min(w.Height-1,y1)/dim;
+            int cz0=Math.Max(0,z0-1)/dim, cz1=Math.Min(w.Depth-1,z1)/dim;
+            for(int cz=cz0;cz<=cz1;cz++)
+            for(int cy=cy0;cy<=cy1;cy++)
+            for(int cx=cx0;cx<=cx1;cx++)
+                if(w.ChunkRevision(w.ChunkId(cx,cy,cz))>since) return true;
+            return false;
+        }
+
         public FinaleSurvey Survey(bool enabled)
         {
-            if(!enabled || field.Width<Landing.Right || (!field.Dunes && field.Height!=48) || field.Depth<Landing.Far) return concealed;
-            int offset=field.ZeroRow-48;
-            if(finalZones==null) finalZones=LaunchZones();
+            if(!enabled) return concealed;
             if(surveyedRevision==field.Revision) return survey;
+            return UpdateSurvey();
+        }
+
+        FinaleSurvey UpdateSurvey()
+        {
+            if(field.Width<Landing.Right || (!field.Dunes && field.Height!=48) || field.Depth<Landing.Far) return concealed;
+            int since=surveyedRevision;
             surveyedRevision=field.Revision;
+            if(surveyedRevision<since) since=-1; // Refresh all touched chunks if the counter wraps.
             // Scan the enclosed hull, never a cleared cell over the entrance or tanks.
             if(!survey.Revealed)
             {
-                for(int z=Landing.Near+3;z<=Landing.Near+21 && !survey.Revealed;z++)
-                for(int y=offset+3;y<=offset+6 && !survey.Revealed;y++)
-                for(int x=Landing.Left+28;x<=Landing.Left+51;x++)
+                int x0=Landing.Left+28, y0=field.ZeroRow-48+3, z0=Landing.Near+3;
+                int x1=x0+24, y1=y0+4, z1=z0+19;
+                if(!ChangedSince(field,since,x0,y0,z0,x1,y1,z1)) return survey;
+                for(int z=z0;z<z1 && !survey.Revealed;z++)
+                for(int y=y0;y<y1 && !survey.Revealed;y++)
+                for(int x=x0;x<x1;x++)
                 {
                     if(field.GetDensity(x,y,z)!=0) continue;
                     // The nose, tail and side samples include tunnel approaches from every normal direction.
@@ -165,13 +189,22 @@ namespace WaxMaxing.World
                        field.GetDensity(x,y+1,z)==0 || field.GetDensity(x,y-1,z)==0 ||
                        field.GetDensity(x,y,z+1)==0 || field.GetDensity(x,y,z-1)==0) { survey.Revealed=true; break; }
                 }
+                if(!survey.Revealed) return survey;
+                since=-1; // Include work done before the hull was discovered.
             }
-            if(!survey.Revealed) return survey;
+            if(finalZones==null) finalZones=LaunchZones();
             bool ready=true;
             for(int i=0;i<finalZones.Length;i++)
             {
-                survey.ZonePercent[i]=finalZones[i].Measure(field);
-                if(survey.ZonePercent[i]<100) { ready=false; survey.ZoneTargets[i]=finalZones[i].WorkPoint(field,survey.ZoneTargets[i]); }
+                if(survey.ZonePercent[i]==100) continue; // Mining can only remove wax.
+                var zone=finalZones[i];
+                if(ChangedSince(field,since,zone.X0,zone.Y0,zone.Z0,zone.X1,zone.Y1,zone.Z1))
+                {
+                    survey.ZonePercent[i]=zone.Measure(field,since);
+                    if(survey.ZonePercent[i]==100) continue;
+                    survey.ZoneTargets[i]=zone.WorkPoint(field,survey.ZoneTargets[i]);
+                }
+                ready=false;
             }
             survey.Ready=ready; return survey;
         }
