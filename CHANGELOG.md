@@ -2,7 +2,7 @@
 
 ## Noch nicht veröffentlicht
 
-- Werkstätten mit vielen Konten oder wartenden Ofenchargen brauchen im Koop weniger Daten. Bei kleinen Änderungen an großen Kontoständen sendet der Host nur die geänderten Teile, wenn der Gast das unterstützt. Der Gast kann mehrere schnelle Änderungen im selben Bild verarbeiten. Aufwendige Änderungen verteilt er nach einer Netzpause auf mehrere Bilder. Währenddessen bestätigt er bereits empfangene Pakete, damit der Host weitersenden kann. Bereitschaftsmeldungen und Gruppenwechsel bleiben in der gesendeten Reihenfolge. Beim Wiederbeitritt und nach einer Reparatur erhalten Gäste weiterhin den vollständigen Werkstattstand. Spielstände, Sicherungen und Netzwerkversion **11** bleiben unverändert.
+- Werkstätten mit vielen Konten oder wartenden Ofenchargen brauchen im Koop weniger Daten. Bei kleinen Änderungen an großen Kontoständen sendet der Host nur die geänderten Teile, wenn der Gast das unterstützt. Das spart auch dann Daten, wenn sich Abbaumeldungen und Ofenberichte abwechseln oder sich die Zahl der Ofenchargen ändert. Der Gast kann mehrere schnelle Änderungen im selben Bild verarbeiten. Aufwendige Änderungen verteilt er nach einer Netzpause auf mehrere Bilder. Währenddessen bestätigt er bereits empfangene Pakete, damit der Host weitersenden kann. Bereitschaftsmeldungen und Gruppenwechsel bleiben in der gesendeten Reihenfolge. Beim Wiederbeitritt und nach einer Reparatur erhalten Gäste weiterhin den vollständigen Werkstattstand. Spielstände, Sicherungen und Netzwerkversion **11** bleiben unverändert.
 
 ## 0.6.2 · Lichtspiel PT06b · 15. Dezember 2026
 

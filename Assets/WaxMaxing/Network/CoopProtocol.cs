@@ -11,16 +11,18 @@ namespace WaxMaxing.Network
     public sealed class CoopProtocol
     {
         enum Kind : byte { Challenge = 1, Proof, Roster, Command, Presence, Snapshot, Delta, Ack, Repair,
-            Compression, PackedDelta, SparseDelta }
+            Compression, PackedDelta, SparseDelta, SpliceDelta }
         const int MinPackBytes=512, MaxPackBytes=64*1024, MinSaving=64;
         const int PieceBytes = 920;
         const int PieceHeader = sizeof(long) + 2 * sizeof(int);
         const int TotalIndex = 1 + sizeof(long), OffsetIndex = TotalIndex + sizeof(int);
-        // Keep one large receipt per endpoint. A patch must fit in a single piece.
+        // Keep one large receipt per endpoint. Allow a second piece for inserted bytes.
         const int MaxBaseBytes = 4 * 1024 * 1024;
         const int SparseOverhead = sizeof(long) + sizeof(int) + sizeof(uint);
         const int EditBytes = sizeof(int) + 1;
-        const byte SparseWithConfirmation = 2;
+        const int SpliceOverhead = SparseOverhead + sizeof(int), MaxSpliceBytes = 2 * PieceBytes;
+        const int MaxInsertion = MaxSpliceBytes - SpliceOverhead;
+        const byte SparseWithConfirmation = 2, SparseWithSplice = 3;
         const int MaxStateBytes = 32 * 1024 * 1024;
         // Keep joins conservative. Live changes need enough room for four
         // tools at 8 Hz and a delayed acknowledgement on long Relay paths.
@@ -53,7 +55,8 @@ namespace WaxMaxing.Network
             public string Id;
             public byte[] Challenge;
             public double ConnectedAt, LastTrafficWindow, LastRepair = -60;
-            public bool RepairPending, PackedUpdates, SparseUpdates;
+            public bool RepairPending, PackedUpdates;
+            public byte SparseMode;
             public int Commands, Poses;
             public readonly Queue<Transfer> Stream = new Queue<Transfer>();
             public int WaitingBytes;
@@ -73,9 +76,11 @@ namespace WaxMaxing.Network
         int ackedAhead;
         bool discardingPieces, queuedThisFrame;
         byte[] largeBase;
+        int baseLength; // Only this prefix is valid after a receipt shrinks.
         long baseRevision;
         long revision, receivedFrames;
-        bool awaitingSnapshot, sparseConfirmed;
+        bool awaitingSnapshot;
+        byte sparseMode;
         public bool Connected { get; private set; }
         public string HostId { get; private set; }
         public IList<string> Members { get { return members.AsReadOnly(); } }
@@ -121,7 +126,7 @@ namespace WaxMaxing.Network
             Peer peer;
             if (!host || !peers.TryGetValue(handle, out peer)) return;
             peers.Remove(handle);
-            if (peer.SparseUpdates && !peers.Values.Any(p => p.SparseUpdates)) largeBase = null;
+            if (peer.SparseMode != 0 && !peers.Values.Any(p => p.SparseMode != 0)) largeBase = null;
             if (peer.Id == null) return;
             RemoveMember(peer.Id);
             BroadcastRoster();
@@ -137,7 +142,8 @@ namespace WaxMaxing.Network
             deferredRosters = singleFrames = 0;
             queuedThisFrame = false;
             largeBase = null;
-            awaitingSnapshot = sparseConfirmed = false;
+            awaitingSnapshot = false;
+            sparseMode = 0;
             receivedFrames = 0;
             ackedAhead = 0;
             foreach (var id in members.ToArray()) RemoveMember(id);
@@ -180,7 +186,7 @@ namespace WaxMaxing.Network
         {
             if (frame == null || frame.Length == 0 || frame.Length > MaxPacket || (!host && from != 0)) return;
             BytesReceived += frame.Length;
-            if (!host && Connected && ShouldDefer((Kind)frame[0], owned))
+            if (!host && Connected && ShouldDefer(frame, owned))
             {
                 if (deferred == null) deferred = new Queue<byte[]>(MaxUnacked);
                 if (frame[0] == (byte)Kind.Roster)
@@ -201,8 +207,15 @@ namespace WaxMaxing.Network
             ReadFrame(from, frame);
         }
 
-        bool MayCompleteLargeReceipt(Kind kind)
+        bool MayCompleteLargeReceipt(byte[] frame)
         {
+            var kind = (Kind)frame[0];
+            if (kind == Kind.SpliceDelta)
+            {
+                // Only the final piece uses an application slot.
+                return frame.Length < 1 + PieceHeader || BitConverter.ToInt32(frame, TotalIndex) <= PieceBytes ||
+                    BitConverter.ToInt32(frame, OffsetIndex) != 0;
+            }
             // A full receipt cannot finish in its first piece. Let the other
             // fragments through immediately to keep the ACK window moving.
             return kind == Kind.SparseDelta ||
@@ -210,9 +223,10 @@ namespace WaxMaxing.Network
                  receiving.Data.Length > MaxPackBytes && receiving.Data.Length - receiving.Offset <= PieceBytes);
         }
 
-        bool ShouldDefer(Kind kind, bool owned)
+        bool ShouldDefer(byte[] frame, bool owned)
         {
-            if (deferred == null || deferred.Count == 0) return owned && !awaitingSnapshot && MayCompleteLargeReceipt(kind);
+            if (deferred == null || deferred.Count == 0) return owned && !awaitingSnapshot && MayCompleteLargeReceipt(frame);
+            var kind = (Kind)frame[0];
             // Direct calls cannot overtake owned pieces that already earned ACKs.
             // A departure must follow any queued readiness vote for that player.
             return IsPiece(kind) || kind == Kind.Compression || kind == Kind.Roster;
@@ -220,12 +234,14 @@ namespace WaxMaxing.Network
 
         static bool IsPiece(Kind kind)
         {
-            return kind == Kind.Delta || kind == Kind.PackedDelta || kind == Kind.SparseDelta || kind == Kind.Snapshot;
+            return kind == Kind.Delta || kind == Kind.PackedDelta || kind == Kind.SparseDelta ||
+                kind == Kind.SpliceDelta || kind == Kind.Snapshot;
         }
 
-        static bool AckDue(long number, int total, int offset, int count)
+        static bool AckDue(Kind kind, long number, int total, int offset, int count)
         {
-            return number % 8 == 0 || offset + count == total;
+            // Both pieces of a split patch earn credit even if its tail has to wait.
+            return kind == Kind.SpliceDelta || number % 8 == 0 || offset + count == total;
         }
 
         // Grant one window of regular ACKs. Every completion costs a slot, as does
@@ -245,7 +261,7 @@ namespace WaxMaxing.Network
                 int offset = BitConverter.ToInt32(frame, OffsetIndex);
                 if (!ValidPiece(kind, BitConverter.ToInt64(frame, 1), total, offset, count)) break;
                 position++;
-                if (!AckDue(receivedFrames + position, total, offset, count)) continue;
+                if (!AckDue(kind, receivedFrames + position, total, offset, count)) continue;
                 through = position;
                 if (--slots == 0) break;
             }
@@ -283,8 +299,7 @@ namespace WaxMaxing.Network
             double start = 0;
             for (int i = deferred.Count; i > 0 && deferred.Count != 0; i--)
             {
-                var kind = (Kind)deferred.Peek()[0];
-                if (!awaitingSnapshot && MayCompleteLargeReceipt(kind))
+                if (!awaitingSnapshot && MayCompleteLargeReceipt(deferred.Peek()))
                 {
                     double budget = catchUp && large == 1 ? CatchUpSeconds : ReceiptSeconds;
                     if (large == 0) start = clock();
@@ -358,12 +373,16 @@ namespace WaxMaxing.Network
                     break;
                 case Kind.Compression:
                     if (compression && size==1 && reader.ReadByte()==1) peer.PackedUpdates=true;
-                    if (compression && !peer.SparseUpdates && size == 2 && reader.ReadByte() == (byte)Kind.SparseDelta)
+                    if (compression && peer.SparseMode == 0 && size == 2 && reader.ReadByte() == (byte)Kind.SparseDelta)
                     {
                         // The first sparse guests cache without waiting for confirmation.
                         byte mode = reader.ReadByte();
-                        peer.SparseUpdates = mode == 1 || mode == SparseWithConfirmation;
-                        if (mode == SparseWithConfirmation) peer.ConfirmFrom = revision + 1;
+                        if (mode == 1) peer.SparseMode = mode;
+                        else if (mode == SparseWithConfirmation || mode == SparseWithSplice)
+                        {
+                            peer.SparseMode = mode;
+                            peer.ConfirmFrom = revision + 1;
+                        }
                     }
                     break;
             }
@@ -400,6 +419,8 @@ namespace WaxMaxing.Network
                     if (compression && HostId==null)
                     {
                         Send(0,Kind.Compression,new byte[]{1});
+                        // First supported sparse mode wins for this connection.
+                        Send(0,Kind.Compression,new byte[]{(byte)Kind.SparseDelta,SparseWithSplice});
                         Send(0,Kind.Compression,new byte[]{(byte)Kind.SparseDelta,SparseWithConfirmation});
                     }
                     HostId = roster[0];
@@ -407,8 +428,12 @@ namespace WaxMaxing.Network
                     foreach (var id in roster) AddMember(id);
                     break;
                 case Kind.Compression:
-                    if (compression && HostId != null && size == 2 && reader.ReadByte() == (byte)Kind.SparseDelta &&
-                        reader.ReadByte() == SparseWithConfirmation) sparseConfirmed = true;
+                    if (compression && HostId != null && sparseMode == 0 &&
+                        size == 2 && reader.ReadByte() == (byte)Kind.SparseDelta)
+                    {
+                        byte mode = reader.ReadByte();
+                        if (mode == SparseWithConfirmation || mode == SparseWithSplice) sparseMode = mode;
+                    }
                     break;
                 case Kind.Presence:
                     if (size <= 64 || size > 256 || Presence == null) break;
@@ -419,6 +444,7 @@ namespace WaxMaxing.Network
                 case Kind.Delta:
                 case Kind.PackedDelta:
                 case Kind.SparseDelta:
+                case Kind.SpliceDelta:
                     ReadPiece(kind, reader, size);
                     break;
             }
@@ -428,8 +454,11 @@ namespace WaxMaxing.Network
         {
             if (kind == Kind.PackedDelta && (!compression || total < 24 || total > MaxPackBytes - MinSaving))
                 return false;
-            if (kind == Kind.SparseDelta && (!sparseConfirmed || offset != 0 || total < SparseOverhead ||
+            if (kind == Kind.SparseDelta && (sparseMode == 0 || offset != 0 || total < SparseOverhead ||
                 total > PieceBytes || (total - SparseOverhead) % EditBytes != 0))
+                return false;
+            if (kind == Kind.SpliceDelta && (sparseMode != SparseWithSplice || total < SpliceOverhead ||
+                total > MaxSpliceBytes || offset >= total || (offset != 0 && offset != PieceBytes)))
                 return false;
             return HostId != null && version >= 0 && total >= 0 && total <= MaxStateBytes &&
                 offset >= 0 && offset <= total && count == Math.Min(PieceBytes, total - offset);
@@ -446,7 +475,7 @@ namespace WaxMaxing.Network
 
             receivedFrames++;
             if (ackedAhead != 0) ackedAhead--;
-            else if (AckDue(receivedFrames, total, offset, count))
+            else if (AckDue(kind, receivedFrames, total, offset, count))
                 Send(0, Kind.Ack, BitConverter.GetBytes(receivedFrames));
             if (discardingPieces) return;
             if (kind != Kind.Snapshot && (awaitingSnapshot || !Connected || version != revision + 1))
@@ -478,21 +507,24 @@ namespace WaxMaxing.Network
             else
             {
                 if (kind == Kind.PackedDelta) data = UnpackUpdate(data);
-                if (kind == Kind.SparseDelta)
+                int length = data.Length;
+                if (kind == Kind.SparseDelta || kind == Kind.SpliceDelta)
                 {
                     if (largeBase == null || BitConverter.ToInt64(data, 0) != baseRevision)
                     {
                         RequestSnapshot();
                         return;
                     }
-                    data = ExpandSparse(data);
+                    data = ExpandSparse(data, kind == Kind.SpliceDelta, out length);
                 }
-                if (sparseConfirmed && CanCache(data.Length))
+                if (sparseMode != 0 && CanCache(length))
                 {
                     largeBase = data;
+                    baseLength = length;
                     baseRevision = version;
                     // Apply may retain or modify its input, or request a repair.
-                    data = (byte[])data.Clone();
+                    data = new byte[length];
+                    Buffer.BlockCopy(largeBase, 0, data, 0, length);
                 }
                 Apply(data);
             }
@@ -511,20 +543,107 @@ namespace WaxMaxing.Network
             return unchecked((hash ^ value) * 16777619);
         }
 
-        // Base revision, decoded size, ordered (offset, value) edits, decoded checksum.
+        // Moving the cut left replaces an unshifted comparison with a shifted one.
+        // Keep the cut that saves the most edits. Stop when the suffix alone is too big.
+        int FindSplice(byte[] data, int change, int maxEdits)
+        {
+            var shorter = change > 0 ? largeBase : data;
+            var longer = change > 0 ? data : largeBase;
+            int gap = Math.Abs(change), length = Math.Min(baseLength, data.Length), cut = length;
+            int unshifted = 0, shifted = 0, best = 0;
+            int i = cut - 1;
+            for (; i >= 0; i--)
+            {
+                if (shorter[i] != longer[i + gap] && ++shifted > maxEdits) break;
+                if (shorter[i] != longer[i]) unshifted++;
+                if (unshifted - shifted <= best) continue;
+                best = unshifted - shifted;
+                cut = i;
+            }
+
+            // Every viable cut leaves [0, i] unshifted. If a bounded sample
+            // of that prefix alone exceeds the budget, no single cut fits.
+            if (i < maxEdits || gap < 2 || gap > MaxInsertion) return cut;
+            int step = 1 + i / MaxSpliceBytes;
+            for (int p = 0; p <= i; p += step)
+                if (shorter[p] != longer[p] && --maxEdits < 0)
+                    return FindEdgeCut(shorter, longer, length, gap);
+            return cut;
+        }
+
+        // Contact and balance receipts can wrap a shared ledger in different
+        // headers and trailers. Pick one candidate, then compare every byte.
+        static int FindEdgeCut(byte[] shorter, byte[] longer, int length, int gap)
+        {
+            const int samples = 16;
+            // Vary the spacing to avoid sampling the same field in repeated records.
+            int stride = (length - samples * samples) / (samples + 1), head = 1, best = -1;
+            for (int d = 1; d < gap; d++)
+            {
+                int matches = 0;
+                for (int k = 1; k <= samples; k++)
+                {
+                    int at = k * (stride + k);
+                    if (shorter[at] == longer[at + d]) matches++;
+                }
+                if (matches == samples) return ~d;
+                if (matches > best) { best = matches; head = d; }
+            }
+            return ~head;
+        }
+
+        // A nonnegative cut inserts or removes one run. A negative cut
+        // splits it between the ends, with ~cut bytes at the front.
+        // Copy the prefix unchanged and [Start, End) from the shifted base.
+        struct Splice
+        {
+            public readonly int Prefix, Start, End, Shift;
+
+            public Splice(int before, int after, int cut)
+            {
+                int common = Math.Min(before, after), gap = Math.Abs(after - before);
+                int head = cut < 0 ? ~cut : gap;
+                if (cut > common || (cut < 0 && (gap > MaxInsertion || head == 0 || head >= gap)))
+                    throw new InvalidDataException();
+                Prefix = Math.Max(0, cut);
+                Shift = after > before ? head : -head;
+                Start = Prefix + Math.Max(0, Shift);
+                End = common + Math.Max(0, Shift);
+            }
+        }
+
+        // Base revision, decoded size, optional cut and literal insertion,
+        // ordered (offset, value) edits, decoded checksum.
         byte[] PackSparse(byte[] data)
         {
-            using (var buffer = new MemoryStream(PieceBytes))
+            int change = data.Length - baseLength;
+            int inserted = Math.Max(0, change);
+            int limit = change == 0 ? PieceBytes : MaxSpliceBytes;
+            if (inserted > MaxInsertion) return data;
+            using (var buffer = new MemoryStream(limit))
             using (var writer = new BinaryWriter(buffer))
             {
                 writer.Write(baseRevision);
                 writer.Write(data.Length);
+                int cut = change == 0 ? data.Length :
+                    FindSplice(data, change, (limit - SpliceOverhead - inserted) / EditBytes);
+                var copy = new Splice(baseLength, data.Length, cut);
+                if (change != 0)
+                {
+                    writer.Write(cut);
+                    writer.Write(data, copy.Prefix, copy.Start - copy.Prefix);
+                    writer.Write(data, copy.End, data.Length - copy.End);
+                }
                 uint hash = InitialHash;
                 for (int i = 0; i < data.Length; i++)
                 {
                     hash = HashByte(hash, data[i]);
-                    if (data[i] == largeBase[i]) continue;
-                    if (buffer.Position + EditBytes + sizeof(uint) > PieceBytes) return data;
+                    if (i < copy.Prefix)
+                    {
+                        if (data[i] == largeBase[i]) continue;
+                    }
+                    else if (i < copy.Start || i >= copy.End || data[i] == largeBase[i - copy.Shift]) continue;
+                    if (buffer.Position + EditBytes + sizeof(uint) > limit) return data;
                     writer.Write(i);
                     writer.Write(data[i]);
                 }
@@ -533,23 +652,44 @@ namespace WaxMaxing.Network
             }
         }
 
-        byte[] ExpandSparse(byte[] patch)
+        byte[] ExpandSparse(byte[] patch, bool splice, out int size)
         {
-            // Only a previously received raw update can establish the size.
             var data = largeBase;
             largeBase = null;
-            if (BitConverter.ToInt32(patch, sizeof(long)) != data.Length) throw new InvalidDataException();
-            int previous = -1;
+            size = BitConverter.ToInt32(patch, sizeof(long));
+            if (!CanCache(size) || (splice ? size == baseLength : size != baseLength))
+                throw new InvalidDataException();
+            int first = sizeof(long) + sizeof(int);
+            int cut = splice ? BitConverter.ToInt32(patch, first) : size;
+            var copy = new Splice(baseLength, size, cut);
             int end = patch.Length - sizeof(uint);
-            for (int i = sizeof(long) + sizeof(int); i < end; i += EditBytes)
+            if (splice)
+            {
+                first += sizeof(int);
+                int inserted = Math.Max(0, size - baseLength);
+                if (first + inserted > end || (end - first - inserted) % EditBytes != 0)
+                    throw new InvalidDataException();
+                // Move the shared bytes before writing literals in case the ranges overlap.
+                var resized = size <= data.Length ? data : new byte[size];
+                if (resized != data) Buffer.BlockCopy(data, 0, resized, 0, copy.Prefix);
+                Buffer.BlockCopy(data, copy.Start - copy.Shift, resized, copy.Start, copy.End - copy.Start);
+                int literals = copy.Start - copy.Prefix;
+                Buffer.BlockCopy(patch, first, resized, copy.Prefix, literals);
+                Buffer.BlockCopy(patch, first + literals, resized, copy.End, size - copy.End);
+                data = resized;
+                first += inserted;
+            }
+            int previous = -1;
+            for (int i = first; i < end; i += EditBytes)
             {
                 int at = BitConverter.ToInt32(patch, i);
-                if (at <= previous || at >= data.Length) throw new InvalidDataException();
+                if (at <= previous || at >= copy.End || (at >= copy.Prefix && at < copy.Start))
+                    throw new InvalidDataException();
                 data[at] = patch[i + sizeof(int)];
                 previous = at;
             }
             uint hash = InitialHash;
-            for (int i = 0; i < data.Length; i++) hash = HashByte(hash, data[i]);
+            for (int i = 0; i < size; i++) hash = HashByte(hash, data[i]);
             if (hash != BitConverter.ToUInt32(patch, end)) throw new InvalidDataException();
             return data;
         }
@@ -651,12 +791,13 @@ namespace WaxMaxing.Network
                     Enqueue(peer,packed==data ? Kind.Delta : Kind.PackedDelta,packed);
                     PayloadBytesSaved+=data.Length-packed.Length;
                 }
-                else if (peer.SparseUpdates && CanCache(data.Length))
+                else if (peer.SparseMode != 0 && CanCache(data.Length))
                 {
                     // Reliable delivery preserves queue order even before the ACK.
                     // A join or repair invalidates only that peer's queued history.
                     var update = data;
-                    if (largeBase != null && largeBase.Length == data.Length && peer.BaseRevision == baseRevision)
+                    if (largeBase != null && peer.BaseRevision == baseRevision &&
+                        (baseLength == data.Length || peer.SparseMode == SparseWithSplice))
                     {
                         if (sparse == null) sparse = PackSparse(data);
                         update = sparse;
@@ -666,7 +807,7 @@ namespace WaxMaxing.Network
                         if (raw == null) raw = (byte[])data.Clone();
                         Enqueue(peer, Kind.Delta, raw);
                     }
-                    else Enqueue(peer, Kind.SparseDelta, update);
+                    else Enqueue(peer, baseLength == data.Length ? Kind.SparseDelta : Kind.SpliceDelta, update);
                     peer.BaseRevision = revision;
                     PayloadBytesSaved += data.Length - update.Length;
                 }
@@ -675,8 +816,9 @@ namespace WaxMaxing.Network
             if (raw != null || sparse != null)
             {
                 // Reuse the comparison buffer without mutating queued full receipts.
-                if (largeBase == null || largeBase.Length != data.Length) largeBase = new byte[data.Length];
+                if (largeBase == null || largeBase.Length < data.Length) largeBase = new byte[data.Length];
                 Buffer.BlockCopy(data, 0, largeBase, 0, data.Length);
+                baseLength = data.Length;
                 baseRevision = revision;
             }
         }
@@ -725,7 +867,7 @@ namespace WaxMaxing.Network
                         transfer.Kind == Kind.Delta && CanCache(transfer.Data.Length))
                     {
                         peer.ConfirmFrom = 0;
-                        Send(pair.Key, Kind.Compression, new byte[] { (byte)Kind.SparseDelta, SparseWithConfirmation });
+                        Send(pair.Key, Kind.Compression, new byte[] { (byte)Kind.SparseDelta, peer.SparseMode });
                         continue;
                     }
                     int count = Math.Min(PieceBytes, transfer.Data.Length - transfer.Offset);

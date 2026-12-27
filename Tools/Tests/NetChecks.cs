@@ -335,7 +335,10 @@ class NetChecks
         // Hold the sparse offer so guest one initially uses gzip only.
         byte[] offer=null;
         Add(1,1,true).Net.Transmit=(to,data,reliable)=>{
-            if(data[0]==10 && data.Length==3) offer=data;
+            if(data[0]==10 && data.Length==3)
+            {
+                if(data[2]==3) offer=data;
+            }
             else Transmit(1,to,data,reliable);
         };
         Add(2,2,true);Add(3,3,true);Run(8);
@@ -388,8 +391,10 @@ class NetChecks
         foreach(bool drop in new[]{true,false})
         {
             int restores=games[2].Restores;
+            if(!drop) host.Economy.Tick(30); // Complete a batch so the stale base is in a splice.
             host.Net.Publish(State(new byte[0],false));host.Net.Tick();
             var packet=network.Single(p=>p.To==2);
+            Check(packet.Data[0]==(drop?12:13),"expected sparse or resized update");
             if(drop) network.Remove(packet);
             else packet.Data[17]^=1; // Base revision follows the transfer header.
             host.Economy.CreditWax(keys[0].Id,0,1);
@@ -409,7 +414,7 @@ class NetChecks
         var cache=typeof(CoopProtocol).GetField("largeBase",System.Reflection.BindingFlags.Instance |
             System.Reflection.BindingFlags.NonPublic);
         Check(offer!=null && cache.GetValue(guest)==null,"gzip-only connection retained a large receipt");
-        int confirmations=0,patches=0,restores=games[1].Restores;
+        int confirmations=0,patches=0,splices=0,restores=games[1].Restores;
         host.Net.Transmit=(to,data,reliable)=>{
             if(to==1 && data[0]==10)
             {
@@ -417,6 +422,7 @@ class NetChecks
                 confirmations++;
             }
             if(to==1 && data[0]==12) patches++;
+            if(to==1 && data[0]==13) splices++;
             Transmit(0,to,data,reliable);
         };
         // A partially sent receipt and one still queued predate the offer.
@@ -426,16 +432,20 @@ class NetChecks
         Check(confirmations==0 && cache.GetValue(guest)==null,"premature sparse confirmation");
         host.Net.Publish(State(new byte[0],false));
         host.Economy.CreditWax(keys[0].Id,0,1);
+        host.Net.Publish(State(new byte[0],false));
+        host.Economy.Tick(30);
         host.Net.Publish(State(new byte[0],false));Run(4);
-        Check(confirmations==1 && patches==1 && cache.GetValue(guest)!=null &&
+        Check(confirmations==1 && patches==1 && splices==1 && cache.GetValue(guest)!=null &&
             games[1].Restores==restores,"confirmed sparse stream");
         SameWorld();
 
         // The same handle now connects without negotiating sparse updates.
         host.Net.DropConnection(1);guest.Close();
         host.Net.AddConnection(1);Run(8);
+        host.Net.Publish(State(new byte[0],false));
+        host.Economy.Tick(30);
         host.Net.Publish(State(new byte[0],false));Run(4);
-        Check(confirmations==1 && patches==1 && cache.GetValue(guest)==null,"stale sparse confirmation");
+        Check(confirmations==1 && patches==1 && splices==1 && cache.GetValue(guest)==null,"stale sparse confirmation");
         Check(games[1].Restores==restores+1 && rejected.Count==0,"sparse negotiation rejected");
         SameWorld();
     }
@@ -455,10 +465,86 @@ class NetChecks
         }
     }
 
+    // Restrict the guest's announcements to gzip only (0) or fixed-size sparse (2).
+    static void LimitedGuest(ulong handle, int mode)
+    {
+        Add(handle,(int)handle,true).Net.Transmit=(to,data,reliable)=>{
+            if(data[0]==10 && data.Length==3 && data[1]==12 && data[2]>mode) return;
+            Transmit(handle,to,data,reliable);
+        };
+    }
+
+    // Five batches for a full crew need a second piece for the inserted bytes.
+    static void GrowLedger(Economy book)
+    {
+        for(int batch=0;batch<5;batch++)
+        {
+            book.CreditWax(book.HostId,batch%4,40);
+            Check(book.Deposit(book.HostId)==40,"grow ledger");
+        }
+    }
+
+    static void ChangingLedger()
+    {
+        games.Clear();network.Clear();ordered.Clear();rejected.Clear();
+        Add(0,0,true);LimitedGuest(1,0);LimitedGuest(2,2);Add(3,3,true);Run(8);
+        SameWorld();
+        var book=new Economy(keys[0].Id,6);
+        host.Economy=book;
+        for(int i=4;i<1024;i++)
+        {
+            string id=i.ToString("x64");
+            Check(book.Join(id),"retained account");book.Leave(id);
+        }
+        for(int i=1;i<=3;i++) Check(book.Join(keys[i].Id),"active account");
+
+        var expected=new List<byte[]>();
+        var seen=new int[4];
+        var bytes=new long[4];
+        for(int i=1;i<=3;i++)
+        {
+            int slot=i;
+            var game=games[(ulong)i];
+            bytes[i]=game.Net.BytesReceived;
+            game.Net.Apply=data=>{
+                Check(data.SequenceEqual(expected[seen[slot]++]),"interleaved update order or bytes");
+                if(data.Length>65536) Load(game,data,false);
+                else Check(game.Field.ApplyDelta(data),"interleaved terrain");
+            };
+        }
+        Action<byte[]> send=data=>{expected.Add(data);host.Net.Publish(data);};
+        host.Field.DeltaCommitted+=send;
+        send(State(new byte[0],false));
+        // A later offer cannot change the mode while the first base is in flight.
+        host.Net.Tick();host.Net.Receive(2,new byte[]{10,12,3});
+        for(int i=0;i<16;i++)
+        {
+            var cut=host.Field.Cut(1+i%8,1,1+i/8,0,-1,0,0,180);
+            Check(cut.MilliWu>0,"active terrain edit");
+            if(i%2==0) GrowLedger(book);
+            else book.Tick(1000);
+            send(State(new byte[0],false));Run(.15);
+        }
+        int fixedPending=expected.Count-seen[2],splicePending=expected.Count-seen[3];
+        Check(splicePending<fixedPending && splicePending<=4,"resized ledger backlog");
+        book.CreditWax(book.HostId,0,1);
+        send(State(new byte[0],false));Run(30);
+        for(int i=1;i<=3;i++)
+        {
+            Check(seen[i]==34 && games[(ulong)i].Restores==1,"lost or repaired ledger");
+            bytes[i]=games[(ulong)i].Net.BytesReceived-bytes[i];
+        }
+        Check(rejected.Count==0 && bytes[1]>bytes[2]+65536 && bytes[2]>8*bytes[3],"negotiated splice savings");
+        SameWorld();
+        Console.WriteLine("1024 profiles, 18 receipts and 16 terrain changes. Gzip-only {0} B, fixed sparse {1} B, splice {2} B per guest.",
+            bytes[1],bytes[2],bytes[3]);
+        Console.WriteLine("Pending updates after 2.4 s under modeled loss: fixed sparse {0}, splice {1}.",fixedPending,splicePending);
+    }
+
     static void SparseLimits()
     {
         games.Clear();network.Clear();ordered.Clear();rejected.Clear();
-        Add(0,0,true);Add(1,1,true);Add(2,2,true);Add(3,3,true);Run(8);
+        Add(0,0,true);LimitedGuest(1,2);LimitedGuest(2,2);LimitedGuest(3,2);Run(8);
         var expected=new List<byte[]>();
         var seen=new int[4];
         for(int i=1;i<=3;i++)
@@ -533,8 +619,160 @@ class NetChecks
         return book;
     }
 
+    static void SpliceLimits()
+    {
+        const int maxBase=4*1024*1024;
+        games.Clear();network.Clear();ordered.Clear();rejected.Clear();
+        Add(0,0,true);
+        var setup=new List<byte[]>();
+        host.Net.Transmit=(to,data,reliable)=>{
+            if(data[0]!=1) setup.Add(data);
+            Transmit(0,to,data,reliable);
+        };
+        var guest=Add(1,1,true);Run(8);
+        var original=new byte[65537];rng.NextBytes(original);
+        int applied=0;
+        Func<byte[],int,byte[]> publish=(data,kind)=>{
+            int before=applied;
+            guest.Net.Apply=copy=>{
+                Check(copy.SequenceEqual(data),"resize round trip");
+                if(copy.Length>0) copy[0]^=1;
+                applied++;
+            };
+            host.Net.Publish(data);host.Net.Tick();
+            var first=network.First(p=>p.Data[0]!=10).Data;
+            Check(first[0]==kind,"unexpected transfer kind");
+            Run(data.Length>=maxBase?60:4);
+            Check(applied==before+1 && rejected.Count==0,"missing resized receipt");
+            return first;
+        };
+        publish(original,7);
+        host.Net.Transmit=(to,data,reliable)=>Transmit(0,to,data,reliable);
+
+        var grown=new byte[original.Length+7];
+        Array.Copy(original,grown,32000);
+        Array.Copy(original,32000,grown,32007,original.Length-32000);
+        grown[0]^=1;grown[grown.Length-1]^=1;
+        var patch=publish(grown,13);
+        Check(patch.Length==17+20+7+2*5,"literal insertion and two edits");
+        RejectSplices(setup,patch);
+        setup.Add(patch);
+        setup.Add(publish(original,13));
+
+        // A contact adds a terrain header before the ledger and tool details
+        // after it. Only two bytes in the ledger itself have changed.
+        var contact=new byte[original.Length+110];
+        original.CopyTo(contact,29);
+        contact[0]=2;contact[contact.Length-1]=7;
+        contact[29]^=1;contact[29+original.Length-1]^=1;
+        var edges=publish(contact,13);
+        Check(edges.Length==17+20+110+2*5 && BitConverter.ToInt32(edges,17+12)==~29,"split literals");
+        RejectSplices(setup,edges,3);
+        Check(publish(original,13).Length==17+20+2*5,"remove both ends");
+        publish(original,12); // The cache has spare capacity after shrinking.
+        publish(new byte[0],7);
+        publish(new byte[65536],11);
+        foreach(int n in new[]{1,900,901,1820,1821})
+        {
+            var larger=new byte[original.Length+n];
+            original.CopyTo(larger,n%2==0?0:n);
+            var frame=publish(larger,n<=1820?13:7);
+            if(n<=1820) Check(BitConverter.ToInt32(frame,9)==20+n,"literal size at piece limit");
+            publish(original,13);
+        }
+        publish(new byte[original.Length+1],7); // Dense change.
+        publish(new byte[maxBase],7);
+        publish(new byte[maxBase+1],7); // Uncached traffic must not become the base.
+        publish(new byte[maxBase-1],13);
+        publish(new byte[maxBase],13);
+        publish(original,7);
+
+        // The second piece goes missing. The next revision must trigger a repair.
+        var split=new byte[original.Length+901];original.CopyTo(split,0);
+        int delivered=applied,restores=guest.Restores;
+        host.Net.Publish(split);host.Net.Tick();
+        Check(network.Count==2 && network.All(p=>p.Data[0]==13),"two-piece splice");
+        network.RemoveAt(1);Run(1);
+        host.Net.Publish(original);Run(4);
+        Check(applied==delivered && guest.Restores==restores+1,"incomplete splice reached Apply");
+        publish(original,7);
+
+        // An edit just past the shortened receipt still fits in the cache and
+        // leaves its decoded checksum unchanged. It must nevertheless be rejected.
+        publish(grown,13);
+        delivered=applied;
+        host.Net.Publish(original);host.Net.Tick();
+        var shrink=network.Single();
+        InsertEdit(shrink,shrink.Data.Length-4,original.Length,0);
+        Run(1);
+        Check(applied==delivered && rejected.ContainsKey(0),"edit beyond shortened receipt");
+    }
+
+    static void InsertEdit(Packet packet,int at,int index,byte value)
+    {
+        int size=packet.Data.Length;
+        Array.Resize(ref packet.Data,size+5);
+        Array.Copy(packet.Data,at,packet.Data,at+5,size-at);
+        BitConverter.GetBytes(index).CopyTo(packet.Data,at);
+        packet.Data[at+4]=value;
+        BitConverter.GetBytes(packet.Data.Length-17).CopyTo(packet.Data,9);
+    }
+
+    static void RejectSplices(List<byte[]> setup,byte[] patch,int prior=1)
+    {
+        // Replay the real roster, snapshot, confirmation and preceding receipts.
+        const int length=17+8,cut=length+4;
+        int size=BitConverter.ToInt32(patch,length),inserted=size-65537,firstEdit=cut+4+inserted;
+        var invalid=new List<Action<Packet>> {
+            p=>Array.Resize(ref p.Data,p.Data.Length-1),
+            p=>BitConverter.GetBytes(0).CopyTo(p.Data,9),
+            p=>BitConverter.GetBytes(1841).CopyTo(p.Data,9),
+            p=>BitConverter.GetBytes(1).CopyTo(p.Data,13),
+            p=>BitConverter.GetBytes(0).CopyTo(p.Data,length),
+            p=>BitConverter.GetBytes(65536).CopyTo(p.Data,length),
+            p=>BitConverter.GetBytes(65537).CopyTo(p.Data,length),
+            p=>BitConverter.GetBytes(65538).CopyTo(p.Data,length),
+            p=>BitConverter.GetBytes(65599).CopyTo(p.Data,length),
+            p=>BitConverter.GetBytes(int.MaxValue).CopyTo(p.Data,length),
+            p=>BitConverter.GetBytes(-1).CopyTo(p.Data,cut),
+            p=>BitConverter.GetBytes(~inserted).CopyTo(p.Data,cut),
+            p=>BitConverter.GetBytes(int.MinValue).CopyTo(p.Data,cut),
+            p=>BitConverter.GetBytes(65538).CopyTo(p.Data,cut),
+            p=>BitConverter.GetBytes(BitConverter.ToInt32(p.Data,cut)).CopyTo(p.Data,firstEdit),
+            p=>BitConverter.GetBytes(0).CopyTo(p.Data,firstEdit+5),
+            p=>BitConverter.GetBytes(size).CopyTo(p.Data,firstEdit+5),
+            p=>p.Data[cut+4]^=1,
+            p=>p.Data[p.Data.Length-1]^=1
+        };
+        if(BitConverter.ToInt32(patch,cut)<0)
+        {
+            // Redundant edits to either literal leave the checksum intact.
+            invalid.Add(p=>InsertEdit(p,firstEdit,0,p.Data[cut+4]));
+            invalid.Add(p=>InsertEdit(p,p.Data.Length-4,size-1,p.Data[firstEdit-1]));
+        }
+        for(int i=prior==1?-2:0;i<invalid.Count;i++)
+        {
+            var client=new CoopProtocol(keys[1],false,()=>now);
+            int closed=0,applied=0;
+            client.Transmit=(to,data,reliable)=>{};
+            client.Restore=data=>{};
+            client.Apply=data=>applied++;
+            client.Disconnect=(to,why)=>closed++;
+            foreach(var frame in setup)
+            {
+                if(frame[0]!=10 || i>=0) client.Receive(0,frame);
+                else if(i==-1) client.Receive(0,new byte[]{10,12,2}); // Fixed-size only.
+            }
+            Check(client.Connected && applied==prior && closed==0,"replay base");
+            var packet=new Packet { Data=(byte[])patch.Clone() };
+            if(i>=0) invalid[i](packet);
+            client.Receive(0,packet.Data);
+            Check(closed==1 && applied==prior,"accepted damaged or unconfirmed splice "+i);
+        }
+    }
+
     // NGO can deliver an entire reliable window before the guest's Update.
-    static void GuestReceiveBudget()
+    static void GuestReceiveBudget(bool resize)
     {
         double guestTime=0;
         var server=new CoopProtocol(keys[0],true,()=>now);
@@ -545,7 +783,7 @@ class NetChecks
         var held=new Queue<byte[]>();
         bool hold=false,repair=false,damage=false;
         byte[] patch=null;
-        int large=0,restores=0,poses=0,commands=0,closed=0,sparse=0;
+        int large=0,restores=0,poses=0,commands=0,closed=0,sparse=0,splices=0;
         long sent=0,ack=0;
         server.Capture=()=>book.Encode();
         server.Command=(id,data)=>commands++;
@@ -553,6 +791,7 @@ class NetChecks
         server.Transmit=(to,frame,reliable)=>{
             if(to==2) { visitor.ReceiveOwned(0,frame);return; }
             if(frame[0]==6 || frame[0]==7 || frame[0]>=11) sent++;
+            if(frame[0]==13 && BitConverter.ToInt32(frame,13)==0) splices++;
             if(frame[0]==12)
             {
                 sparse++;
@@ -599,7 +838,9 @@ class NetChecks
         for(int i=0;i<8;i++)
         {
             now+=.14;
-            book.CreditWax(book.HostId,i%4,1);
+            if(!resize) book.CreditWax(book.HostId,i%4,1);
+            else if(i%2==0) GrowLedger(book);
+            else book.Tick(140);
             send(book.Encode());send(i==0 ? new byte[4096] : new byte[]{(byte)i});
         }
         pump();
@@ -607,7 +848,7 @@ class NetChecks
         hold=false;
         while(held.Count>0) guest.ReceiveOwned(0,held.Dequeue());
         pump();
-        Check(sparse==8,"unexpected budget fixture");
+        Check(resize ? splices==8 : sparse==8,"unexpected budget fixture");
         Check(large==0 && guest.BytesReceived==server.BytesSent,"work before Update or wrong byte count");
         server.SubmitPresence(new byte[]{1});guest.Submit(new byte[]{1});server.AddConnection(2);
         Check(poses==1 && commands==1 && guest.Members.Count==2,"live traffic or roster order");
@@ -645,14 +886,15 @@ class NetChecks
         Check(closed==1,"premature queue limit");
         guest.ReceiveOwned(0,patch);guest.Tick();
         Check(closed==2 && !guest.Connected && large==15,"unbounded guest queue");
-        Console.WriteLine("PASS 9 large balances in 9 guest updates (sparse), ordered small changes, live controls, ACK window, repair and reconnect.");
+        Console.WriteLine("PASS 9 large balances in 9 guest updates ({0}), ordered small changes, live controls, ACK window, repair and reconnect.",
+            resize ? "splice" : "sparse");
     }
 
-    static void GuestFlow()
+    static void GuestFlow(bool resize)
     {
         int frame=0,recorded=-1,within=0,balances=0,restores=0,joins=0,leaves=0;
         double time=0,applySeconds=.003;
-        int voteAt=-1,leftAt=-1;
+        int voteAt=-1,leftAt=-1,split=0,splices=0;
         long sent=0,ack=0;
         bool hold=false,ready=false;
         byte[] join=null,leave=null;
@@ -672,11 +914,17 @@ class NetChecks
                 else leave=data;
             }
             if(data[0]==6 || data[0]==7 || data[0]>=11) sent++;
+            if(data[0]==13)
+            {
+                if(BitConverter.ToInt32(data,13)==0) splices++;
+                else split++;
+            }
             if(hold) held.Enqueue(data);else guest.ReceiveOwned(0,data);
         };
         visitor.Transmit=(to,data,reliable)=>server.Receive(2,data);
         visitor.Restore=visitor.Apply=data=>{};
         guest.Transmit=(to,data,reliable)=>{
+            if(!resize && data[0]==10 && data.Length==3 && data[1]==12 && data[2]==3) return;
             if(data[0]==8)
             {
                 long next=BitConverter.ToInt64(data,1);
@@ -704,7 +952,12 @@ class NetChecks
             time+=applySeconds;
         };
         Action<byte[]> send=data=>{ expected.Enqueue(data);server.Publish(data); };
-        Action publish=()=>{ ledger.CreditWax(ledger.HostId,0,1);send(ledger.Encode()); };
+        Action publish=()=>{
+            if(!resize) ledger.CreditWax(ledger.HostId,0,1);
+            else if(ledger.Queued==0) GrowLedger(ledger);
+            else ledger.Tick(1000);
+            send(ledger.Encode());
+        };
         Action step=()=>{ time=++frame/30.0;server.Tick();guest.Tick(); };
         Action fillWindow=()=>{ for(int i=0;i<4;i++) server.Tick(); };
         server.StartHost();server.AddConnection(1);
@@ -719,9 +972,10 @@ class NetChecks
             step();
             if(i==149 || i==299) Check(balances==1+(i+1)*32/30,"growing guest backlog");
         }
+        Check(split==(resize ? 160 : 0) && sent==ack,"split receipt count or ACK");
         int beforeSlow=balances;
         applySeconds=.018;publish();publish();step();
-        Check(balances==beforeSlow+1,"slow decode did not exhaust budget");
+        Check(balances==beforeSlow+1 && sent==ack,"slow decode or deferred receipt ACK");
         applySeconds=.003;step();
         Check(balances==beforeSlow+2 && ack==sent,"delayed receipt stalled");
 
@@ -777,6 +1031,36 @@ class NetChecks
         publish();
         for(int i=0;i<8;i++) step();
         Check(balances==after+1 && sent==ack,"stream after roster recovery");
+        if(resize)
+        {
+            // The first split receipt uses just one slot. Both pieces of the
+            // fifth receipt earn credit, but its tail must wait for a slot.
+            int before=balances,priorSplit=split;
+            long first=sent;
+            var data=ledger.Encode();
+            var wrapped=new byte[data.Length+901];
+            data.CopyTo(wrapped,29);
+            send(data);send(data);send(wrapped);send(data);send(wrapped);step();
+            Check(split==priorSplit+2 && sent==first+7 && sent==ack,"uncredited splice tail");
+            Check(balances==before+4 && expected.Count==1,"credited tail bypassed the frame budget");
+            step();
+            Check(balances==before+5 && expected.Count==0 && sent==ack,"missed splice completion");
+
+            // Hold the tail behind a fifth queued receipt. The first piece
+            // earns its own ACK even off the regular eight-piece boundary.
+            if(((sent+6)&7)==0) { send(wrapped);step(); }
+            for(int i=0;i<5;i++) send(data);
+            send(wrapped);
+            hold=true;server.Tick();hold=false;
+            Check(held.Count==7,"split window");
+            while(held.Count>1) guest.ReceiveOwned(0,held.Dequeue());
+            time=++frame/30.0;guest.Tick();
+            Check(sent-ack==1 && expected.Count==2,"queued first piece did not earn credit");
+            guest.Receive(0,held.Dequeue());
+            Check(expected.Count==2 && sent-ack==1,"direct tail overtook the fifth receipt");
+            step();
+            Check(expected.Count==0 && sent==ack,"split window did not drain");
+        }
 
         // A fresh contact, three patches, then a different-length furnace report.
         // The next report's fragments must keep earning ACKs after the fourth contact.
@@ -789,13 +1073,13 @@ class NetChecks
                 furnace.CreditWax(furnace.HostId,i%4,40);
                 Check(furnace.Deposit(furnace.HostId)==40,"furnace setup");
             }
-            int beforeReport=balances;
+            int beforeReport=balances,priorSplices=splices;
             for(int i=0;i<4;i++)
             {
                 furnace.CreditWax(furnace.HostId,i,1);
                 var data=furnace.Encode();
                 var contact=new byte[data.Length+110];
-                contact[0]=2;data.CopyTo(contact,1);send(contact);
+                contact[0]=2;data.CopyTo(contact,29);send(contact);
             }
             send(furnace.Encode());
             time=++frame/30.0;
@@ -803,9 +1087,12 @@ class NetChecks
             guest.Tick();
             Check(balances==beforeReport+4 && sent-ack<8,"mixed receipts blocked fragment ACKs");
             for(int i=0;i<8;i++) step();
+            Check(splices==priorSplices+(resize ? 1 : 0),"mixed furnace report format");
             Check(balances==beforeReport+5 && expected.Count==0 && ack==sent,"delayed furnace report");
         }
 
+        // Keep the length fixed for the exact fragment counts below in both modes.
+        publish=()=>{ ledger.CreditWax(ledger.HostId,0,1);send(ledger.Encode()); };
         // Put both a small and a deep patch backlog in front of a fragmented raw update.
         // Start on ordinal 3 modulo 8 so the last regular ACK covers 53 of the 56 pieces.
         var noise=new byte[65537];
@@ -875,7 +1162,8 @@ class NetChecks
         Check(guest.Connected && ack==start+5,"ACK crossed an invalid piece");
         step();
         Check(!guest.Connected && ack==start+5 && expected.Count==2,"invalid deferred header");
-        Console.WriteLine("PASS 32 receipts/s at 30 FPS, bounded fragment ACKs, timed budget, ordered membership and recovery.");
+        Console.WriteLine("PASS 32 receipts/s at 30 FPS ({0}), bounded fragment ACKs, timed budget, ordered membership and recovery.",
+            resize ? "splice" : "sparse");
     }
 
     static void Main(string[] args)
@@ -931,10 +1219,10 @@ class NetChecks
         CompareUpdates(false);CompareUpdates(true);
         IncompleteUpdate();
         Console.WriteLine("PASS mixed versions, exact ledger, incompressible data, fragmented changes, revision repair, damaged receipts.");
-        LargeLedger();SparseLimits();
-        Console.WriteLine("PASS large ledger, mixed negotiation, sparse limits, missing revisions, repair and rejoin.");
-        GuestReceiveBudget();
-        GuestFlow();
+        LargeLedger();SparseLimits();ChangingLedger();SpliceLimits();
+        Console.WriteLine("PASS large ledger, mixed negotiation, sparse and splice limits, missing revisions, repair and rejoin.");
+        GuestReceiveBudget(false);GuestReceiveBudget(true);
+        GuestFlow(false);GuestFlow(true);
         foreach (var key in keys) key.Dispose();
     }
 }
