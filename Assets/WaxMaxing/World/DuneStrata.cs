@@ -142,7 +142,15 @@ namespace WaxMaxing.World
             if(column.OldFloor && relativeY==-1) return 255;
             return column.Surface-(relativeY*256+128);
         }
-        public int TopRow(int x,int z) { return (columns[z*width+x].Surface-129)>>8; }
+        // A sample exactly on the surface has zero fill.
+        static int TopRow(short surface) { return (surface-129)>>8; }
+        public int TopRow(int x,int z) { return TopRow(columns[z*width+x].Surface); }
+        public int LowestTopRow()
+        {
+            short min=short.MaxValue;
+            foreach(short surface in lowest) if(surface<min) min=surface;
+            return TopRow(min);
+        }
         public WaxPoint SurfaceNormal(int gx,int gz)
         {
             int a=(gz-1)*width+gx-1,b=a+width;

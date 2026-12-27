@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using WaxMaxing.Domain;
 using WaxMaxing.World;
 
@@ -22,6 +23,13 @@ internal static class WaxFieldCheck
     }
     static int Main(string[] args)
     {
+        if(args.Length>0 && args[0]=="--dune-signature")
+        {
+            string signature=DuneSignature();
+            Console.WriteLine(signature);
+            if(args.Length>1) Check(signature==args[1],"dune surface or buried layers changed");
+            return 0;
+        }
         var field=new WaxField(33,18,17,87);
         var client=WaxField.Restore(field.Capture());
         var dirty=new HashSet<int>();
@@ -70,6 +78,7 @@ internal static class WaxFieldCheck
         bool rejected=false;
         try { WaxField.Restore(clipped); } catch(IOException) { rejected=true; }
         Check(rejected,"truncated snapshot");
+        CheckEdgeChunkRuns();
         var tunnel=new WaxField(48,16,12);
         var hit=tunnel.Cut(0.1f,-0.60f,-0.30f,0,0,1,0,10000);
         Check(hit.MilliWu>0 && tunnel.GetDensity(0,13,1)==255,"single blade action cannot cut behind first hit");
@@ -208,6 +217,8 @@ internal static class WaxFieldCheck
         Check(dune.IsWarm(140,offset+47,56) && dune.GetDensity(140,offset+47,56)==142,"warm partial cut remains on the original floor");
         Check(dune.GetDensity(40,11+offset,45)==0 && dune.GetDensity(40,16+offset,45)==255,"old tunnel is still open with its ceiling");
         Check(dune.InitialSurfaceY(86.2f,43.1f)==0 && dune.InitialSurfaceY(35.125f,14.125f)==0,"mounts and active cuttings retain deck height");
+        Check(dune.GetDensity(344,dune.ZeroRow-1,172)==255 && dune.GetDensity(344,dune.ZeroRow,172)==0,
+            "an untouched classic floor under a mount keeps its full top cell");
         var upgradedSite=new DigSite(dune,6);
         Check(oldSite.Finds.All(f=>(f.Position-upgradedSite.Find(f.Id).Position).Length==0) &&
             upgradedSite.Finds.Count(f=>f.Kind==FindKind.Treasure)==16,"original find coordinates survive alongside new treasures");
@@ -223,6 +234,89 @@ internal static class WaxFieldCheck
         var cut=dune.Cut(35.125f,1,14.125f,0,-1,0,0,90);
         Check(cut.MilliWu==90 && peer.ApplyDelta(cut.Delta) && peer.Capture().SequenceEqual(dune.Capture()),"migrated ground is still diggable and replicates");
     }
+    // In a snapshot without old workings, the first run follows the header and chunk revision.
+    const int FirstRun=36;
+    static void CheckInvalidSnapshot(byte[] packet,string description)
+    {
+        bool rejected=false;
+        try { WaxField.Restore(packet); } catch(InvalidDataException) { rejected=true; }
+        Check(rejected,description);
+    }
+    static void CheckEdgeChunkRuns()
+    {
+        var field=new WaxField(19,17,18);
+        ClearBox(field,16,0,16,19,16,18);
+        byte[] packet=field.Capture();
+        var restored=WaxField.Restore(packet);
+        // One 3 x 16 x 2 run spans both slices of the clipped corner chunk.
+        Check(BitConverter.ToUInt16(packet,FirstRun)==96 && restored.Capture().SequenceEqual(packet) &&
+            restored.GetDensity(18,15,17)==0 && restored.GetDensity(15,15,17)==255 &&
+            restored.GetDensity(18,16,17)==255 && restored.GetDensity(18,15,15)==255,
+            "a run crossing rows and slices leaves neighbouring chunks intact");
+        foreach(byte length in new byte[]{0,97})
+        {
+            packet[FirstRun]=length;
+            CheckInvalidSnapshot(packet,"reject invalid run length in clipped chunk");
+        }
+    }
+    // Compare --dune-signature with --dune-signature <reference> on the same compiler
+    // and runtime. Storing intermediate noise in float arrays can round it early.
+    static string DuneSignature()
+    {
+        var field=new WaxField(WaxField.DuneWidth,WaxField.DuneHeight,WaxField.DuneDepth,WaxField.ExpeditionSeed(7401));
+        using(var hash=SHA256.Create())
+        using(var stream=new CryptoStream(Stream.Null,hash,CryptoStreamMode.Write))
+        using(var writer=new BinaryWriter(stream))
+        {
+            for(int z=0;z<field.Depth;z++) for(int x=0;x<field.Width;x++)
+            {
+                float px=(x+.5f)*WaxField.Cell,pz=(z+.5f)*WaxField.Cell;
+                var layers=field.LayersAt(px,pz);
+                writer.Write(field.InitialSurfaceY(px,pz));
+                writer.Write(layers.X); writer.Write(layers.Y); writer.Write(layers.Z);
+            }
+            writer.Flush(); stream.FlushFinalBlock();
+            return BitConverter.ToString(hash.Hash).Replace("-","");
+        }
+    }
+    static void CheckDuneColumns()
+    {
+        var expedition=new WaxField(WaxField.DuneWidth,WaxField.DuneHeight,WaxField.DuneDepth,WaxField.ExpeditionSeed(0xffffff));
+        bool onSurface=false,belowSurface=false,onHoney=false,onJade=false,onResin=false;
+        for(int z=0;z<expedition.Depth;z++)
+        {
+            bool same=true;
+            for(int x=0;x<expedition.Width;x++)
+            {
+                float px=(x+.5f)*WaxField.Cell,pz=(z+.5f)*WaxField.Cell;
+                float surface=expedition.InitialSurfaceY(px,pz);
+                var layers=expedition.LayersAt(px,pz);
+                for(int y=0;y<expedition.Height;y++)
+                {
+                    float centre=(y-expedition.ZeroRow+.5f)*WaxField.Cell;
+                    byte density=expedition.GetDensity(x,y,z);
+                    int fill=(int)((surface-centre)*(256f/WaxField.Cell));
+                    if(density!=Math.Max(0,Math.Min(255,fill)) || density!=expedition.InitialDensity(x,y,z)) same=false;
+                    if(fill==0) onSurface=true;
+                    if(fill==1) belowSurface=true;
+                    int tier=centre<layers.Z?3:centre<layers.Y?2:centre<layers.X?1:0;
+                    if(expedition.MaterialAt(x,y,z)!=tier) same=false;
+                    if(centre==layers.X) onHoney=true;
+                    if(centre==layers.Y) onJade=true;
+                    if(centre==layers.Z) onResin=true;
+                }
+            }
+            Check(same,"density and material match generated surfaces in slice "+z);
+        }
+        Check(onSurface && belowSurface,"sample the exact surface and the first occupied unit");
+        Check(onHoney && onJade && onResin,"sample all three material boundaries exactly");
+        // A single run starts in solid wax but reaches a partially filled top row.
+        ClearBox(expedition,0,48,0,16,64,16);
+        var packet=expedition.Capture();
+        Check(BitConverter.ToUInt16(packet,FirstRun)==4096,"empty dune chunk uses one run");
+        packet[FirstRun+2]=255;
+        CheckInvalidSnapshot(packet,"validate every cell of a run against the original surface");
+    }
     static void CheckDunes()
     {
         int seed=WaxField.DuneSeed(7401);
@@ -230,6 +324,7 @@ internal static class WaxFieldCheck
         var other=new WaxField(land.Width,land.Height,land.Depth,WaxField.DuneSeed(80512));
         var same=WaxField.Restore(land.Capture());
         Check(land.Dunes && same.Dunes && land.ZeroRow==64 && land.Capture().Length==32,"dunes regenerate from an empty chunk list");
+        CheckDuneColumns();
         Check(!new WaxField(400,48,200,seed).Dunes,"historical size never generates dune geology");
         var oldFormat=land.Capture();
         Array.Copy(BitConverter.GetBytes(0x31534d57),oldFormat,4);

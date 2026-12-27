@@ -76,15 +76,31 @@ namespace WaxMaxing.World
             Width=cellsX; Height=cellsY; Depth=cellsZ; Seed=seed; ZeroRow=dunes?64:Height;
             this.oldWorkings=oldWorkings;
             density=new byte[cellsX*cellsY*cellsZ];
+            int solidRows=Height;
             if(dunes)
             {
                 if(cellsX!=DuneWidth || cellsY!=DuneHeight || cellsZ!=DuneDepth || (!KeepsClassicFinds && !IsDuneSeed(seed)))
                     throw new InvalidDataException("Invalid dune layout");
                 geology=new DuneStrata(Width,Depth,Seed,oldWorkings);
-                for(int z=0;z<Depth;z++) for(int y=0;y<Height;y++) for(int x=0;x<Width;x++)
-                    density[Index(x,y,z)]=InitialDensity(x,y,z);
+                solidRows=Math.Max(0,Math.Min(Height,ZeroRow+geology.LowestTopRow()));
             }
-            else for (int i=0;i<density.Length;i++) density[i]=255;
+            // Every slice starts with the same solid rows below the lowest surface.
+            int solidBytes=solidRows*Width;
+            for(int i=0;i<solidBytes;i++) density[i]=255;
+            for(int z=0;z<Depth;z++)
+            {
+                int start=Index(0,0,z);
+                if(z>0) Buffer.BlockCopy(density,0,density,start,solidBytes);
+                if(!dunes) continue;
+                // Signed fill drops by 256 per row. Only the top cell can be partial.
+                for(int x=0;x<Width;x++)
+                {
+                    int top=ZeroRow+geology.TopRow(x,z);
+                    int end=Index(x,Math.Min(top,Height),z);
+                    for(int i=start+solidBytes+x;i<end;i+=Width) density[i]=255;
+                    if((uint)top<(uint)Height) density[end]=InitialDensity(x,top,z);
+                }
+            }
         }
 
         public WaxField UpgradeClassicBasin(IEnumerable<PadState> pads)
@@ -760,6 +776,30 @@ namespace WaxMaxing.World
                 return result;
             }
         }
+        void RestoreChunk(BinaryReader r,int chunk)
+        {
+            int x,y,z,nx,ny,nz;
+            BoundsOfChunk(chunk,out x,out y,out z,out nx,out ny,out nz);
+            // A run can span rows and slices, including in a clipped edge chunk.
+            int remaining=nx*ny*nz,run=0;
+            byte value=0;
+            for(int dz=0;dz<nz;dz++) for(int dy=0;dy<ny;dy++)
+            {
+                int row=Index(x,y+dy,z+dz);
+                for(int id=row;id<row+nx;id++)
+                {
+                    if(run==0)
+                    {
+                        run=r.ReadUInt16(); value=r.ReadByte();
+                        if(run==0 || run>remaining) throw new InvalidDataException("Wax density run");
+                        remaining-=run;
+                    }
+                    if(value>density[id]) throw new InvalidDataException("Wax exceeds cast baseline");
+                    density[id]=value;
+                    run--;
+                }
+            }
+        }
         public static WaxField Restore(byte[] packet)
         {
             if (packet==null || packet.Length<32 || packet.Length>26*1024*1024) throw new InvalidDataException("Invalid wax snapshot length");
@@ -783,20 +823,7 @@ namespace WaxMaxing.World
                     int chunk=r.ReadInt32(), rev=r.ReadInt32();
                     if ((uint)chunk>=max || rev<1 || rev>f.Revision || f.revisions.ContainsKey(chunk)) throw new InvalidDataException("Wax chunk revision");
                     f.revisions[chunk]=rev;
-                    int x,y,z,nx,ny,nz;
-                    f.BoundsOfChunk(chunk,out x,out y,out z,out nx,out ny,out nz);
-                    int volume=nx*ny*nz, offset=0;
-                    while (offset<volume)
-                    {
-                        int run=r.ReadUInt16(); byte value=r.ReadByte();
-                        if (run==0 || run>volume-offset) throw new InvalidDataException("Wax density run");
-                        for(int end=offset+run;offset<end;offset++)
-                        {
-                            int id=f.Index(x+offset%nx,y+offset/nx%ny,z+offset/(nx*ny));
-                            if(value>f.density[id]) throw new InvalidDataException("Wax exceeds cast baseline");
-                            f.density[id]=value;
-                        }
-                    }
+                    f.RestoreChunk(r,chunk);
                 }
                 int warm=r.ReadInt32();
                 if (warm<0 || warm>512) throw new InvalidDataException("Wax heat count");
