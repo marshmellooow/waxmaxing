@@ -97,6 +97,7 @@ internal static class WaxFieldCheck
         Check(scaled.Capture().Length==32 && scaled.ChunksX*scaled.ChunksY*scaled.ChunksZ==975,"full-size pristine snapshot");
         CheckFullSite(scaled);
         CheckFinale();
+        CheckSurveyUpdates();
         CheckDunes();
         CheckUpgradeClassicBasin();
         CheckDuneGrades();
@@ -357,6 +358,43 @@ internal static class WaxFieldCheck
         Check(site.Survey(true).Ready && field.GetDensity(53,47,80)==255,"thresholds tolerate remaining material at the edges");
         var reload=new DigSite(WaxField.Restore(field.Capture()),5);
         Check(reload.Survey(true).Ready && reload.Survey(true).ZonePercent.All(v=>v==100),"saved finale percentages match live survey");
+    }
+    static void CheckSurveyUpdates()
+    {
+        var field=new WaxField(400,80,240,WaxField.ExpeditionSeed(261214));
+        var site=new DigSite(field,6);
+        int x=site.Landing.Left, y=field.ZeroRow-48, z=site.Landing.Near;
+        ClearBox(field,x,y,z+24,x+12,y+16,z+48);
+        ClearBox(field,x+40,y+3,z+12,x+41,y+4,z+13);
+        Check(!site.Survey(true).Revealed,"one isolated hull cell stays hidden");
+        ClearBox(field,x+40,y+2,z+12,x+41,y+3,z+13);
+        var survey=site.Survey(true);
+        Check(survey.Revealed && !survey.Ready && survey.ZonePercent[0]==66,"first survey includes work done before discovery");
+
+        // The sealed tank bay ends exactly at a chunk boundary. Opening the next
+        // chunk exposes a target without changing the amount of wax in the bay.
+        int edge=site.Landing.Right;
+        var face=new WaxPoint((edge-.5f)*WaxField.Cell,(y+8.5f-field.ZeroRow)*WaxField.Cell,(z+36.5f)*WaxField.Cell);
+        ClearBox(field,edge,y+8,z+36,edge+1,y+9,z+37);
+        Check(!site.Survey(false).Revealed,"disabled survey stays concealed");
+        ClearBox(field,1,1,1,2,2,2);
+        Check(site.Survey(true)==survey && survey.ZonePercent[1]==0 && (survey.ZoneTargets[1]-face).Length==0,
+            "an outside cut survives a skipped survey and a later remote edit");
+        var restored=new DigSite(WaxField.Restore(field.Capture()),6).Survey(true);
+        Check(restored.ZonePercent.SequenceEqual(survey.ZonePercent) && (restored.ZoneTargets[1]-face).Length==0,
+            "cold survey recovers the exposed face");
+        ClearBox(field,edge-1,y+8,z+36,edge,y+9,z+37);
+        Check(site.Survey(true).ZonePercent[1]==0 && (survey.ZoneTargets[1]-face).Length==WaxField.Cell,
+            "removing a target moves it even at the same percentage");
+
+        ClearBox(field,x+24,y+2,z,edge,field.Height,z+24);
+        float bottom=site.Survey(true).ZoneTargets[2].Y;
+        ClearBox(field,x+38,y-1,z+9,x+39,y,z+10);
+        var floor=new WaxPoint((x+38.5f)*WaxField.Cell,bottom,(z+9.5f)*WaxField.Cell);
+        Check((site.Survey(true).ZoneTargets[2]-floor).Length==0,"a cut below the shaft exposes its lowest layer");
+        ClearBox(field,x+24,y,z,edge,y+1,z+24);
+        Check(site.Survey(true).ZonePercent[2]==0 && survey.ZoneTargets[2].Y==bottom+WaxField.Cell,
+            "the shaft target follows the next blocked layer while progress stays zero");
     }
     // Apply bounded authoritative density packets as a client or late join would receive them.
     static void ClearBox(WaxField f,int x0,int y0,int z0,int x1,int y1,int z1)
