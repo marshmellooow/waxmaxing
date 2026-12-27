@@ -5,16 +5,14 @@ namespace WaxMaxing.Domain
 {
     public sealed partial class Economy
     {
-        void WriteMotors(BinaryWriter w)
+        void WriteMotors(BinaryWriter w,int pendingPlans)
         {
             w.Write(MotorPool);
             if(!MotorPool) return;
             w.Write(FreightOn); w.Write(FreightSent);
             w.Write(satchels.Count);
             foreach(string id in satchels) { WriteId(w,id); w.Write(WaitingForPickup(id)); }
-            int count=0;
-            foreach(var pair in purchasePlans) if(!Has(pair.Key,pair.Value)) count++;
-            w.Write(count);
+            w.Write(pendingPlans);
             foreach(var pair in purchasePlans)
             {
                 if(Has(pair.Key,pair.Value)) continue;

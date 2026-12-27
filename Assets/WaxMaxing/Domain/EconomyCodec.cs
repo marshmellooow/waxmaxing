@@ -11,10 +11,52 @@ namespace WaxMaxing.Domain
         internal int LoadedSchema { get; private set; }
         internal const int MaxEncoded = 8 * 1024 * 1024;
 
+        int EncodedCapacity(out int pendingPlans)
+        {
+            pendingPlans = 0;
+            // This estimate only avoids resizing. The writer determines the final length.
+            // Schema 11 has 297 fixed bytes including counts. Schema 12 adds the seed.
+            int size = 297 + (ExpeditionSeed == 0 ? 0 : sizeof(int)) + 1 + HostId.Length;
+            // Each account also contributes two bytes to orders and one to rush.
+            foreach (var id in accounts.Keys) size += 48 + id.Length;
+            foreach (var id in online) size += 1 + id.Length;
+            size += finds.Count * 5 + treasureResults.Count;
+            foreach (var batch in batches)
+            {
+                size += 20;
+                foreach (var id in batch.Recipients) size += 1 + id.Length;
+            }
+            foreach (var pad in pads)
+                if (pad.Placed) size += 32 + 4 * pad.RouteCount;
+
+            foreach (var id in casinoVaults.Keys) size += 33 + id.Length;
+            foreach (var id in waxTins.Keys) size += 5 + id.Length;
+            if (MotorPool)
+            {
+                size += 18 + MotorCount * 64;
+                foreach (var id in satchels) size += 2 + id.Length;
+                // Reuse the exact count in WriteMotors so we only check ownership twice.
+                foreach (var pair in purchasePlans)
+                {
+                    if (Has(pair.Key, pair.Value)) continue;
+                    pendingPlans++;
+                    size += 2 + pair.Key.Length;
+                }
+                foreach (var motor in motors)
+                {
+                    if (motor.Pilot != null) size += 5 + motor.Pilot.Length + (motor.GoldLine ? 24 : 0);
+                    if (motor.Job != MotorJob.None) size += 17;
+                }
+                if (Plan.Status != PlanStatus.None) size += 23;
+            }
+            return Math.Min(size, MaxEncoded);
+        }
+
         public byte[] Encode()
         {
-            using (var stream = new MemoryStream())
-            using (var writer = new BinaryWriter(stream))
+            int pendingPlans;
+            using (var stream = new MemoryStream(EncodedCapacity(out pendingPlans)))
+            using (var writer = new BinaryWriter(stream, Encoding.ASCII))
             {
                 // Keep the byte format of older worlds unchanged, even after re-saving.
                 writer.Write(ExpeditionSeed==0?11:Schema);
@@ -72,9 +114,11 @@ namespace WaxMaxing.Domain
                 WriteRush(writer);
                 foreach(var pad in pads) pad.WriteRoute(writer);
                 foreach(ulong beacon in beacons) writer.Write(beacon);
-                WriteMotors(writer);
+                WriteMotors(writer, pendingPlans);
                 writer.Flush();
-                return stream.ToArray();
+                // Only hand off the stream's own array when every byte belongs to this snapshot.
+                byte[] buffer = stream.GetBuffer();
+                return buffer.Length == stream.Length ? buffer : stream.ToArray();
             }
         }
 
@@ -279,8 +323,8 @@ namespace WaxMaxing.Domain
 
         static void WriteId(BinaryWriter writer, string id)
         {
-            writer.Write((byte)id.Length);
-            writer.Write(Encoding.ASCII.GetBytes(id));
+            // Valid IDs are 1–96 ASCII bytes, so the writer's length prefix is always one byte.
+            writer.Write(id);
         }
 
         static string ReadId(BinaryReader reader)
