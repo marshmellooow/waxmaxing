@@ -45,12 +45,24 @@ namespace WaxMaxing.Play
                 int length=header.ReadInt32();
                 if(length<=0 || length>=stream.Length-8) throw new InvalidDataException("Druckbogen unvollständig.");
                 var png=header.ReadBytes(length);
-                using var data=new DeflateStream(stream,CompressionMode.Decompress);
-                using var reader=new BinaryReader(data);
+                long filmStart=stream.Position;
                 sheet=new Texture2D(2,2,TextureFormat.RGBA32,true)
                     {name="Vorspann",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
                 if(!sheet.LoadImage(png,true)) throw new InvalidDataException("Druckbogen nicht lesbar.");
-                ReadFilm(reader);
+
+                void Decode(bool buffered)
+                {
+                    using var data=new DeflateStream(stream,CompressionMode.Decompress,leaveOpen:true);
+                    using var reader=new BinaryReader(buffered?new BufferedStream(data):data);
+                    ReadFilm(reader);
+                }
+                try { Decode(true); }
+                catch(Exception e) when(e is InvalidDataException or (IOException and not EndOfStreamException))
+                {
+                    // Read-ahead can encounter damaged data past the last required field.
+                    stream.Position=filmStart;
+                    Decode(false);
+                }
             }
             catch { Dispose(); throw; }
             finally { Resources.UnloadAsset(asset); }
