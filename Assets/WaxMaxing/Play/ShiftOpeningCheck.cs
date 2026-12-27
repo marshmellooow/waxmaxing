@@ -37,6 +37,21 @@ namespace WaxMaxing.Play
                 other.ConfigurePrepared(null,null,null,null);
                 other.Close();
                 VerifyShift(other.LocalPlayerId==net.LocalPlayerId,"Profil beim erneuten Öffnen gewechselt");
+
+                // Simulate files that were invisible along with the locked profile.
+                string original=profile;
+                try
+                {
+                    profile=Path.Combine(original,"Wiederholung");
+                    Directory.CreateDirectory(Path.GetDirectoryName(QuarryPath(7)));
+                    File.WriteAllBytes(QuarryPath(7),System.Array.Empty<byte>());
+                    var outfit=new WorkerLook(1,2,3,4);
+                    outfit.Save(profile);
+                    ReadRecoveredProfile();
+                    VerifyShift(quarryNumber==7 && savePath==QuarryPath(7) && localLook.Equals(outfit),
+                        "Revier oder Arbeitskleidung nach wiederhergestelltem Ordnerzugriff fehlt");
+                }
+                finally { profile=original; ReadRecoveredProfile(); }
             }
             finally { Destroy(other.gameObject); }
         }
@@ -46,7 +61,7 @@ namespace WaxMaxing.Play
             VerifyShift(openingRan && opening==null && page==Page.Title && !AudioListener.pause &&
                 AudioListener.volume==0 && !playing && !File.Exists(savePath),"Vorspann oder Übergang zum Titel fehlt");
             yield return CheckOpeningProfile();
-            report.AppendLine("Profilstart · Abbruch, Dateisperre und erneutes Öffnen mit derselben Identität.");
+            report.AppendLine("Profilstart · Abbruch, Dateisperre, Identität, Revier und Kleidung nach erneutem Öffnen.");
             samplingOpening=true;
             showFps=false;
             BeginOpening();

@@ -172,6 +172,7 @@ namespace WaxMaxing.Play
             rig.Overview(true);
             LoadStep("Die Werkstatt öffnet","Spielerprofil öffnen",3,4);
             yield return null;
+            bool retried=false;
             for(;;)
             {
                 while(!preparing.IsCompleted) yield return null;
@@ -200,8 +201,10 @@ namespace WaxMaxing.Play
                         gamepad.Press(WorkshopPad.Key.A)) profileFailed=false;
                 }
                 LoadStep("Die Werkstatt öffnet","Spielerprofil öffnen",3,4);
+                retried=true;
                 preparing=session.PrepareProfile(profile);
             }
+            if(retried) ReadRecoveredProfile();
             net=session;
             net.PlayerJoined+=Joined; net.PlayerLeft+=Left;
             net.StatusChanged+=message=>{
@@ -230,6 +233,13 @@ namespace WaxMaxing.Play
             else if(relayCheck) StartCoroutine(RelayCheck());
             else if (smoke) StartCoroutine(SmokeCheck());
             else if(localSeat>0) Connect(localSeat==1,false);
+        }
+
+        // The entire folder may have been unavailable during the initial scan.
+        void ReadRecoveredProfile()
+        {
+            if(Stage>=6) RestoreQuarrySelection();
+            InitAppearance();
         }
 
         System.Collections.IEnumerator SmokeCheck()
