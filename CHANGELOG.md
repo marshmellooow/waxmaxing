@@ -1,5 +1,9 @@
 # Änderungen an WaxMaxing
 
+## Noch nicht veröffentlicht
+
+- Werkstätten mit vielen Konten oder wartenden Ofenchargen brauchen im Koop weniger Daten. Bei kleinen Änderungen an großen Kontoständen sendet der Host nur die geänderten Teile, wenn der Gast das unterstützt. Beim Wiederbeitritt und nach einer Reparatur erhalten Gäste weiterhin den vollständigen Werkstattstand. Spielstände, Sicherungen und Netzwerkversion **11** bleiben unverändert.
+
 ## 0.6.2 · Lichtspiel PT06b · 15. Dezember 2026
 
 - Beim Programmstart führt ein 4,5 Sekunden langer Studiovorspann direkt ins Hauptmenü. Während der Schriftzug stillsteht, lädt die Werkstatt. Die Einstellung **Ruhige Lichteffekte** ersetzt die Kamerafahrt durch ein kurzes Standbild.

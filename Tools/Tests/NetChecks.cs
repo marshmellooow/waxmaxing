@@ -25,7 +25,7 @@ class NetChecks
     static readonly Dictionary<ulong,Game> games = new Dictionary<ulong,Game>();
     static readonly Dictionary<ulong,string> rejected = new Dictionary<ulong,string>();
     static readonly byte[] padding = new byte[72000];
-    static readonly CoopIdentity[] keys = new CoopIdentity[5];
+    static readonly CoopIdentity[] keys = new CoopIdentity[4];
     static double now;
     static int sends, lost, retry, cutCount, accepted;
     static Game host;
@@ -282,6 +282,10 @@ class NetChecks
             expected.Add(data);host.Net.Publish(data);
         }
         Check(packed==host.Net.PayloadBytesSaved,"packed a random payload without a saving");
+        var repeat=(byte[])expected.Last().Clone();repeat[0]^=1;
+        expected.Add(repeat);host.Net.Publish(repeat);
+        Check((host.Net.PayloadBytesSaved>packed)==hostSupport,"large update negotiation");
+        packed=host.Net.PayloadBytesSaved;
         var mixed=new byte[65536];Array.Copy(padding,mixed,6000);
         expected.Add(mixed);host.Net.Publish(mixed);Run(12);
         Check((host.Net.PayloadBytesSaved>packed)==hostSupport,"fragmented compressed frame");
@@ -322,6 +326,157 @@ class NetChecks
         }
         Run(1);
         Check(closed[1] && closed[2] && closed[3] && applied==0,"damaged workshop receipt");
+    }
+
+    static void LargeLedger()
+    {
+        games.Clear();network.Clear();ordered.Clear();rejected.Clear();
+        Add(0,0,true);
+        // A gzip-only guest announces compression with just the original one-byte body.
+        Add(1,1,true).Net.Transmit=(to,data,reliable)=>{
+            if(data[0]!=10 || data.Length==2) Transmit(1,to,data,reliable);
+        };
+        Add(2,2,true);Add(3,3,true);Run(8);
+        SameWorld();
+        for(int i=0;i<256;i++)
+        {
+            string id=keys[i%4].Id;
+            host.Economy.CreditWax(id,i%4,40);
+            Check(host.Economy.Deposit(id)==40,"queued batch");
+        }
+        var expected=new List<byte[]>();
+        var received=new int[4];
+        var bytes=new long[4];
+        for(int i=1;i<=3;i++)
+        {
+            int slot=i;
+            var game=games[(ulong)i];
+            bytes[i]=game.Net.BytesReceived;
+            game.Net.Apply=data=>{
+                Check(data.SequenceEqual(expected[received[slot]++]),"large ledger order or bytes");
+                Load(game,data,false);
+            };
+        }
+        int retries=retry;
+        for(int i=0;i<32;i++)
+        {
+            string id=keys[i%4].Id;
+            Check(host.Economy.BeginAction(id,i+1),"large ledger action");
+            host.Economy.CreditWax(id,i/4%4,100);
+            var receipt=State(new byte[0],false);
+            expected.Add(receipt);
+            host.Net.Publish(receipt);
+            Run(.14);
+        }
+        Check(received[2]>=30 && received[3]>=30 && retry>retries,"large ledger backlog or no loss");
+        Run(30);
+        for(int i=1;i<=3;i++)
+        {
+            var game=games[(ulong)i];
+            Check(received[i]==expected.Count,"missing large receipt");
+            bytes[i]=game.Net.BytesReceived-bytes[i];
+            game.Net.Apply=data=>Load(game,data,false);
+        }
+        Check(bytes[1]>=32*65537 && bytes[2]*10<bytes[1] && bytes[2]==bytes[3],"large ledger savings");
+        SameWorld();
+        Console.WriteLine("Large ledger, 32 changes under loss: gzip-only {0} B, sparse {1} B per guest.",bytes[1],bytes[2]);
+
+        // Lose a whole revision, then reference a stale base. Each time only the
+        // affected guest needs a snapshot and another full receipt.
+        foreach(bool drop in new[]{true,false})
+        {
+            int restores=games[2].Restores;
+            host.Net.Publish(State(new byte[0],false));host.Net.Tick();
+            var packet=network.Single(p=>p.To==2);
+            if(drop) network.Remove(packet);
+            else packet.Data[17]^=1; // Base revision follows the transfer header.
+            host.Economy.CreditWax(keys[0].Id,0,1);
+            host.Net.Publish(State(new byte[0],false));Run(8);
+            Check(games[2].Restores==restores+1 && games[3].Restores==1,"sparse revision repair");
+            CheckFreshBase();
+        }
+        host.Net.DropConnection(2);games[2].Net.Close();
+        host.Net.AddConnection(2);Run(8);
+        CheckFreshBase();
+    }
+
+    static void CheckFreshBase()
+    {
+        SameWorld();
+        for(int i=0;i<2;i++)
+        {
+            long fresh=games[2].Net.BytesReceived, steady=games[3].Net.BytesReceived;
+            host.Economy.CreditWax(keys[0].Id,0,1);
+            host.Net.Publish(State(new byte[0],false));Run(4);
+            long bytes=games[2].Net.BytesReceived-fresh;
+            Check(i==0 ? bytes>65536 : bytes<1024,"new base after snapshot");
+            Check(games[3].Net.BytesReceived-steady<1024 && rejected.Count==0,"unaffected sparse peer");
+            SameWorld();
+        }
+    }
+
+    static void SparseLimits()
+    {
+        games.Clear();network.Clear();ordered.Clear();rejected.Clear();
+        Add(0,0,true);Add(1,1,true);Add(2,2,true);Add(3,3,true);Run(8);
+        var expected=new List<byte[]>();
+        var seen=new int[4];
+        for(int i=1;i<=3;i++)
+        {
+            int slot=i;
+            games[(ulong)i].Net.Apply=data=>{
+                Check(data.SequenceEqual(expected[seen[slot]++]),"sparse fallback bytes");
+                data[0]^=1; // The application does not own the protocol's cached copy.
+            };
+        }
+        Action<byte[],bool> publish=(data,saves)=>{
+            long before=host.Net.PayloadBytesSaved;
+            expected.Add((byte[])data.Clone());
+            host.Net.Publish(data);
+            Check((host.Net.PayloadBytesSaved>before)==saves,"sparse size or density limit");
+        };
+        var limit=new byte[4*1024*1024];
+        publish(limit,false);
+        publish(limit,true);
+        var uncached=new byte[limit.Length+1];
+        publish(uncached,false);
+        publish(uncached,false);
+        var large=new byte[65537];
+        publish(large,false);
+        publish(new byte[17],false);
+        publish(new byte[65536],true);
+        for(int i=0;i<180;i++) large[i]=1;
+        publish(large,true); // 180 edits fit in a piece, 181 do not.
+        for(int i=0;i<181;i++) large[i]=2;
+        publish(large,false);
+        large[large.Length-1]=3;
+        publish(large,true);
+        large=new byte[65538];
+        publish(large,false);
+        publish(large,true);
+        Run(120);
+        Check(seen.Skip(1).All(n=>n==expected.Count) && rejected.Count==0,"mixed sparse traffic");
+
+        // Corrupt real one-piece updates. Reject impossible output sizes, duplicate
+        // offsets and changed values with a bad checksum before calling Apply.
+        var closed=new bool[4];
+        for(int i=1;i<=3;i++)
+        {
+            int slot=i;
+            games[(ulong)i].Net.Disconnect=(to,why)=>closed[slot]=true;
+        }
+        large[0]=large[large.Length-1]=1;
+        host.Net.Publish(large);host.Net.Tick();
+        Check(network.Count==3,"expected one sparse piece per peer");
+        foreach(var p in network)
+        {
+            const int header=17, firstEdit=header+12;
+            if(p.To==1) BitConverter.GetBytes(int.MaxValue).CopyTo(p.Data,header+8);
+            if(p.To==2) BitConverter.GetBytes(0).CopyTo(p.Data,firstEdit+5);
+            if(p.To==3) p.Data[firstEdit+4]^=1;
+        }
+        Run(1);
+        Check(closed.Skip(1).All(value=>value) && seen.Skip(1).All(n=>n==expected.Count),"invalid sparse edits");
     }
 
     static void Main(string[] args)
@@ -377,6 +532,8 @@ class NetChecks
         CompareUpdates(false);CompareUpdates(true);
         IncompleteUpdate();
         Console.WriteLine("PASS mixed versions, exact ledger, incompressible data, fragmented changes, revision repair, damaged receipts.");
+        LargeLedger();SparseLimits();
+        Console.WriteLine("PASS large ledger, mixed negotiation, sparse limits, missing revisions, repair and rejoin.");
         foreach (var key in keys) key.Dispose();
     }
 }

@@ -11,9 +11,13 @@ namespace WaxMaxing.Network
     public sealed class CoopProtocol
     {
         enum Kind : byte { Challenge = 1, Proof, Roster, Command, Presence, Snapshot, Delta, Ack, Repair,
-            Compression, PackedDelta }
+            Compression, PackedDelta, SparseDelta }
         const int MinPackBytes=512, MaxPackBytes=64*1024, MinSaving=64;
         const int PieceBytes = 920;
+        // Keep one large receipt per endpoint. A patch must fit in a single piece.
+        const int MaxBaseBytes = 4 * 1024 * 1024;
+        const int SparseOverhead = sizeof(long) + sizeof(int) + sizeof(uint);
+        const int EditBytes = sizeof(int) + 1;
         const int MaxStateBytes = 32 * 1024 * 1024;
         // Keep joins conservative. Live changes need enough room for four
         // tools at 8 Hz and a delayed acknowledgement on long Relay paths.
@@ -34,11 +38,11 @@ namespace WaxMaxing.Network
             public string Id;
             public byte[] Challenge;
             public double ConnectedAt, LastTrafficWindow, LastRepair = -60;
-            public bool RepairPending, PackedUpdates;
+            public bool RepairPending, PackedUpdates, SparseUpdates;
             public int Commands, Poses;
             public readonly Queue<Transfer> Stream = new Queue<Transfer>();
             public int WaitingBytes;
-            public long Sent, Ack;
+            public long Sent, Ack, BaseRevision;
         }
 
         readonly CoopIdentity identity;
@@ -48,6 +52,8 @@ namespace WaxMaxing.Network
         readonly Dictionary<ulong,Peer> peers = new Dictionary<ulong,Peer>();
         readonly List<string> members = new List<string>(4);
         Transfer receiving;
+        byte[] largeBase;
+        long baseRevision;
         long revision, receivedFrames;
         bool awaitingSnapshot;
         public bool Connected { get; private set; }
@@ -94,6 +100,7 @@ namespace WaxMaxing.Network
             Peer peer;
             if (!host || !peers.TryGetValue(handle, out peer)) return;
             peers.Remove(handle);
+            if (peer.SparseUpdates && !peers.Values.Any(p => p.SparseUpdates)) largeBase = null;
             if (peer.Id == null) return;
             RemoveMember(peer.Id);
             BroadcastRoster();
@@ -105,6 +112,9 @@ namespace WaxMaxing.Network
             HostId = null;
             peers.Clear();
             receiving = null;
+            largeBase = null;
+            awaitingSnapshot = false;
+            receivedFrames = 0;
             foreach (var id in members.ToArray()) RemoveMember(id);
         }
 
@@ -192,6 +202,8 @@ namespace WaxMaxing.Network
                     break;
                 case Kind.Compression:
                     if (compression && size==1 && reader.ReadByte()==1) peer.PackedUpdates=true;
+                    if (compression && size==2 && reader.ReadByte()==(byte)Kind.SparseDelta && reader.ReadByte()==1)
+                        peer.SparseUpdates=true;
                     break;
             }
         }
@@ -222,9 +234,13 @@ namespace WaxMaxing.Network
                         roster.Add(id);
                     }
                     if (!roster.Contains(identity.Id)) throw new InvalidDataException();
-                    // A legacy host ignores this optional announcement. Until
-                    // it arrives the host always uses the original delta format.
-                    if (compression && HostId==null) Send(0,Kind.Compression,new byte[]{1});
+                    // Advertise each format independently. Older hosts recognize
+                    // only the original one-byte gzip announcement.
+                    if (compression && HostId==null)
+                    {
+                        Send(0,Kind.Compression,new byte[]{1});
+                        Send(0,Kind.Compression,new byte[]{(byte)Kind.SparseDelta,1});
+                    }
                     HostId = roster[0];
                     foreach (var id in members.ToArray()) if (!roster.Contains(id)) RemoveMember(id);
                     foreach (var id in roster) AddMember(id);
@@ -237,6 +253,7 @@ namespace WaxMaxing.Network
                 case Kind.Snapshot:
                 case Kind.Delta:
                 case Kind.PackedDelta:
+                case Kind.SparseDelta:
                     ReadPiece(kind, reader, size);
                     break;
             }
@@ -250,6 +267,9 @@ namespace WaxMaxing.Network
             int offset = reader.ReadInt32();
             int count = size - 16;
             if (kind==Kind.PackedDelta && (!compression || total<24 || total>MaxPackBytes-MinSaving))
+                throw new InvalidDataException();
+            if (kind == Kind.SparseDelta && (!compression || offset != 0 || total < SparseOverhead ||
+                total > PieceBytes || (total - SparseOverhead) % EditBytes != 0))
                 throw new InvalidDataException();
             if (version < 0 || total < 0 || total > MaxStateBytes || offset < 0 ||
                 offset > total || count != Math.Min(PieceBytes, total - offset)) throw new InvalidDataException();
@@ -278,12 +298,88 @@ namespace WaxMaxing.Network
             if (kind == Kind.Snapshot)
             {
                 awaitingSnapshot = false;
+                largeBase = null;
                 Restore(data);
                 Connected = true;
                 if (Status != null) Status("Mit der Werkstatt verbunden.");
             }
-            else Apply(kind==Kind.PackedDelta ? UnpackUpdate(data) : data);
+            else
+            {
+                if (kind == Kind.PackedDelta) data = UnpackUpdate(data);
+                if (kind == Kind.SparseDelta)
+                {
+                    if (largeBase == null || BitConverter.ToInt64(data, 0) != baseRevision)
+                    {
+                        RequestSnapshot();
+                        return;
+                    }
+                    data = ExpandSparse(data);
+                }
+                if (compression && CanCache(data.Length))
+                {
+                    largeBase = data;
+                    baseRevision = version;
+                    // Apply may retain or modify its input, or request a repair.
+                    data = (byte[])data.Clone();
+                }
+                Apply(data);
+            }
             revision = version;
+        }
+
+        static bool CanCache(int length)
+        {
+            return length > MaxPackBytes && length <= MaxBaseBytes;
+        }
+
+        // FNV-1a over the decoded receipt catches a bad edit before it carries over.
+        const uint InitialHash = 2166136261;
+        static uint HashByte(uint hash, byte value)
+        {
+            return unchecked((hash ^ value) * 16777619);
+        }
+
+        // Base revision, decoded size, ordered (offset, value) edits, decoded checksum.
+        byte[] PackSparse(byte[] data)
+        {
+            using (var buffer = new MemoryStream(PieceBytes))
+            using (var writer = new BinaryWriter(buffer))
+            {
+                writer.Write(baseRevision);
+                writer.Write(data.Length);
+                uint hash = InitialHash;
+                for (int i = 0; i < data.Length; i++)
+                {
+                    hash = HashByte(hash, data[i]);
+                    if (data[i] == largeBase[i]) continue;
+                    if (buffer.Position + EditBytes + sizeof(uint) > PieceBytes) return data;
+                    writer.Write(i);
+                    writer.Write(data[i]);
+                }
+                writer.Write(hash);
+                return buffer.ToArray();
+            }
+        }
+
+        byte[] ExpandSparse(byte[] patch)
+        {
+            // Only a previously received raw update can establish the size.
+            var data = largeBase;
+            largeBase = null;
+            if (BitConverter.ToInt32(patch, sizeof(long)) != data.Length) throw new InvalidDataException();
+            int previous = -1;
+            int end = patch.Length - sizeof(uint);
+            for (int i = sizeof(long) + sizeof(int); i < end; i += EditBytes)
+            {
+                int at = BitConverter.ToInt32(patch, i);
+                if (at <= previous || at >= data.Length) throw new InvalidDataException();
+                data[at] = patch[i + sizeof(int)];
+                previous = at;
+            }
+            uint hash = InitialHash;
+            for (int i = 0; i < data.Length; i++) hash = HashByte(hash, data[i]);
+            if (hash != BitConverter.ToUInt32(patch, end)) throw new InvalidDataException();
+            return data;
         }
 
         // Work receipts include the full crew ledger. Compress a receipt only
@@ -336,6 +432,7 @@ namespace WaxMaxing.Network
             if (host || awaitingSnapshot || HostId == null) return;
             awaitingSnapshot = true;
             receiving = null;
+            largeBase = null;
             Send(0, Kind.Repair, new byte[0]);
         }
 
@@ -368,7 +465,7 @@ namespace WaxMaxing.Network
             if (!host || !Connected) return;
             if (data == null || data.Length > MaxStateBytes) throw new ArgumentOutOfRangeException("data");
             revision++;
-            byte[] packed=null;
+            byte[] packed=null, raw=null, sparse=null;
             foreach (var peer in peers.Values)
             {
                 if (peer.Id == null) continue;
@@ -380,7 +477,33 @@ namespace WaxMaxing.Network
                     Enqueue(peer,packed==data ? Kind.Delta : Kind.PackedDelta,packed);
                     PayloadBytesSaved+=data.Length-packed.Length;
                 }
+                else if (peer.SparseUpdates && CanCache(data.Length))
+                {
+                    // Reliable delivery preserves queue order even before the ACK.
+                    // A join or repair invalidates only that peer's queued history.
+                    var update = data;
+                    if (largeBase != null && largeBase.Length == data.Length && peer.BaseRevision == baseRevision)
+                    {
+                        if (sparse == null) sparse = PackSparse(data);
+                        update = sparse;
+                    }
+                    if (update == data)
+                    {
+                        if (raw == null) raw = (byte[])data.Clone();
+                        Enqueue(peer, Kind.Delta, raw);
+                    }
+                    else Enqueue(peer, Kind.SparseDelta, update);
+                    peer.BaseRevision = revision;
+                    PayloadBytesSaved += data.Length - update.Length;
+                }
                 else Enqueue(peer, Kind.Delta, data);
+            }
+            if (raw != null || sparse != null)
+            {
+                // Reuse the comparison buffer without mutating queued full receipts.
+                if (largeBase == null || largeBase.Length != data.Length) largeBase = new byte[data.Length];
+                Buffer.BlockCopy(data, 0, largeBase, 0, data.Length);
+                baseRevision = revision;
             }
         }
 
@@ -390,6 +513,7 @@ namespace WaxMaxing.Network
             if (snapshot == null || snapshot.Length > MaxStateBytes) throw new InvalidDataException("Weltstand zu groß.");
             peer.Stream.Clear();
             peer.WaitingBytes = 0;
+            peer.BaseRevision = 0;
             Enqueue(peer, Kind.Snapshot, snapshot);
         }
 
