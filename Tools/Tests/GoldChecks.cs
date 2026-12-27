@@ -412,6 +412,40 @@ static class GoldChecks
         Check(e.Dispatch("host")==660000 && host.Momentum==40,"Larger parcel with the same postage");
     }
 
+    static void RejectUpgrade(byte[] ledger,string reason)
+    {
+        bool rejected=false;
+        try { Economy.Decode(ledger); } catch(InvalidDataException) { rejected=true; }
+        Check(rejected,reason);
+    }
+
+    static void LockedUpgrades()
+    {
+        var book=new Economy("host",5);
+        book.Join("peer");
+        book.Leave("peer");
+        var peer=book.Get("peer");
+        peer.Upgrades=ShopCatalog.Flag(UpgradeId.Scraper)|ShopCatalog.Flag(UpgradeId.Run1);
+        var bytes=book.Encode();
+        // In schema 11 the shared flags follow the version, host ID and workshop balance.
+        int shared=sizeof(int)+1+book.HostId.Length+sizeof(long);
+        BitConverter.GetBytes(ShopCatalog.Flag(UpgradeId.Pad1)).CopyTo(bytes,shared);
+        RejectUpgrade(bytes,"Shared pad before research");
+        peer.Upgrades|=ShopCatalog.Flag(UpgradeId.Jump1);
+        RejectUpgrade(book.Encode(),"Offline worker with an unresearched upgrade");
+
+        Supply(book,1,380*Economy.Wu);
+        Supply(book,2,18620*Economy.Wu);
+        Check(book.Phase==3 && book.Buy("host",UpgradeId.Pad1) &&
+            Economy.Decode(book.Encode()).Has("peer",UpgradeId.Jump1),"Researched upgrades survive together");
+        peer.Upgrades|=ShopCatalog.Flag(UpgradeId.PowerGrip);
+        RejectUpgrade(book.Encode(),"Research alone cannot unlock a later build's upgrade");
+        book.AdvanceBuild(6);
+        var loaded=Economy.Decode(book.Encode());
+        Check(!loaded.IsOnline("peer") && loaded.Has("peer",UpgradeId.PowerGrip) &&
+            loaded.Has("peer",UpgradeId.Pad1),"Personal and shared upgrades after a build change");
+    }
+
     static void ResearchLedger()
     {
         var book=new Economy("host",6);
@@ -447,6 +481,7 @@ static class GoldChecks
     static void Research()
     {
         Blueprints();
+        LockedUpgrades();
         ResearchLedger();
         var e=new Economy("host",6);
         var starter=e.Study();

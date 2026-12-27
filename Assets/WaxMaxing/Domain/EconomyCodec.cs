@@ -198,13 +198,15 @@ namespace WaxMaxing.Domain
                     for(int i=0;i<MaterialCount;i++) pad.Cargo[i]=ReadRange(reader,0,game.PadCapacity);
                     Require(pad.Stored<=game.PadCapacity);
                 }
+                ulong lockedUpgrades=0;
                 foreach(var offer in ShopCatalog.All)
                     if(!game.Researched(offer) || offer.MinimumStage>Math.Max(3,game.BuildStage))
-                    {
-                        var bit=ShopCatalog.Flag(offer.Id);
-                        Require((game.sharedUpgrades&bit)==0);
-                        foreach(var player in game.accounts.Values) Require((player.Upgrades&bit)==0);
-                    }
+                        lockedUpgrades|=ShopCatalog.Flag(offer.Id);
+                if(lockedUpgrades!=0)
+                {
+                    Require((game.sharedUpgrades&lockedUpgrades)==0);
+                    foreach(var player in game.accounts.Values) Require((player.Upgrades&lockedUpgrades)==0);
+                }
             }
             else
             {
