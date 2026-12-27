@@ -13,7 +13,7 @@ namespace WaxMaxing.Play
         GUIStyle loadingHeading;
         string loadingTitle="Die Werkstatt öffnet", loadingDetail="Werkhalle aufbauen";
         int completedSteps, loadingSteps=4, loadGeneration;
-        bool connectionStarting;
+        bool connectionStarting, profileFailed;
         double connectDeadline;
         float? sampledLoadClock;
 
@@ -175,6 +175,12 @@ namespace WaxMaxing.Play
             Write(x+79,y+25,titleWidth,54,loadingTitle,loadingHeading);
             WaxInterface.Rule(new Rect(x+24,y+84,390,2));
             Write(x+24,y+96,371,32,loadingDetail,text);
+            if(profileFailed)
+            {
+                if(Button(x+24,y+139,190,39,"Erneut versuchen",true)) profileFailed=false;
+                if(Button(x+227,y+139,190,39,"Spiel beenden")) Application.Quit(1);
+                return;
+            }
             var channel=new Rect(x+23,y+151,393,22);
             float fraction=Mathf.Clamp01((float)completedSteps/loadingSteps);
             WaxInterface.Meter(channel,fraction,now,still);

@@ -19,6 +19,7 @@ namespace WaxMaxing.Network
         const string Channel = "waxmaxing/1";
         static readonly string[] NoPlayers = new string[0];
         CoopIdentity identity;
+        Task<CoopIdentity> openingProfile;
         CoopProtocol protocol;
         NetworkManager manager;
         UnityTransport transport;
@@ -49,7 +50,31 @@ namespace WaxMaxing.Network
             Action<byte[]> applyDelta, Action<string,byte[]> handleCommand)
         {
             if (IsBusy) throw new InvalidOperationException("Die Werkstatt ist verbunden.");
+            if (openingProfile != null) throw new InvalidOperationException("Das Profil wird bereits geöffnet.");
             if (identity == null) identity = CoopIdentity.Open(profileFolder);
+            SetHandlers(snapshot, load, applyDelta, handleCommand);
+        }
+
+        internal Task PrepareProfile(string profileFolder)
+        {
+            if (identity != null || openingProfile != null) throw new InvalidOperationException("Profil bereits geöffnet.");
+            openingProfile = Task.Run(() => CoopIdentity.Open(profileFolder));
+            return openingProfile;
+        }
+
+        internal void ConfigurePrepared(Func<byte[]> snapshot, Action<byte[]> load,
+            Action<byte[]> applyDelta, Action<string,byte[]> handleCommand)
+        {
+            var ready = openingProfile;
+            if (ready == null || !ready.IsCompleted) throw new InvalidOperationException("Profil noch nicht bereit.");
+            openingProfile = null;
+            identity = ready.GetAwaiter().GetResult();
+            SetHandlers(snapshot, load, applyDelta, handleCommand);
+        }
+
+        void SetHandlers(Func<byte[]> snapshot, Action<byte[]> load,
+            Action<byte[]> applyDelta, Action<string,byte[]> handleCommand)
+        {
             capture = snapshot;
             restore = load;
             apply = applyDelta;
@@ -341,6 +366,16 @@ namespace WaxMaxing.Network
 
         public void Close()
         {
+            // Let Open finish its atomic write. Release an unclaimed result even after
+            // Unity has stopped dispatching continuations on the main thread.
+            if (openingProfile != null)
+            {
+                openingProfile.ContinueWith(static done => {
+                    if (done.IsFaulted) done.Exception.Handle(_ => true);
+                    else if (!done.IsCanceled) done.Result.Dispose();
+                }, System.Threading.CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                openingProfile = null;
+            }
             generation++;
             JoinCode = null;
             relayDeadline = 0;
