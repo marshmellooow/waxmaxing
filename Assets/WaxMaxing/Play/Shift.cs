@@ -121,7 +121,8 @@ namespace WaxMaxing.Play
             if(campaignCheck) profile=Path.Combine(Application.temporaryCachePath,"Kampagnentest",Guid.NewGuid().ToString("N"));
             ConfigureBenchmark(args,ref profile);
             ConfigureCrew(args,ref profile);
-            ShiftPrefs.Begin(visualCheck || campaignCheck || smoke || shiftCheck || scaleCheck || benchmarking || crewCheck);
+            bool automated=visualCheck || campaignCheck || smoke || shiftCheck || scaleCheck || benchmarking || crewCheck;
+            ShiftPrefs.Begin(automated);
             WorkerRig.FilmFallback=KeyCode.None;
             PrepareWheelKey();
             PrepareFilmKey();
@@ -134,6 +135,9 @@ namespace WaxMaxing.Play
             if(!Application.isBatchMode) QualitySettings.maxQueuedFrames=2;
             if(!Application.isBatchMode && !visualCheck && !benchmarking && localSeat==0) RestoreDisplay(args);
             Application.runInBackground=true;
+            // Only publish the session once the selected profile and all scene objects are ready.
+            var session=gameObject.AddComponent<CoopSession>();
+            var preparing=session.PrepareProfile(profile);
             if(Stage>=6 && !Application.isBatchMode && localSeat==0 &&
                 (!TemporaryRadio || (visualCheck && Array.IndexOf(args,"-waxOpeningCheck")>=0)))
                 BeginOpening();
@@ -168,8 +172,37 @@ namespace WaxMaxing.Play
             rig.Overview(true);
             LoadStep("Die Werkstatt öffnet","Spielerprofil öffnen",3,4);
             yield return null;
-            net=gameObject.AddComponent<CoopSession>();
-            net.Configure(profile,Capture,Restore,ApplyChange,HandleCommand);
+            for(;;)
+            {
+                while(!preparing.IsCompleted) yield return null;
+                try
+                {
+                    session.ConfigurePrepared(Capture,Restore,ApplyChange,HandleCommand);
+                    break;
+                }
+                catch(Exception error)
+                {
+                    FinishOpening();
+                    Debug.LogError("WAX_PROFILE_FAIL "+error.GetType().Name);
+                    if(Application.isBatchMode || automated) { Application.Quit(1); yield break; }
+                    Cursor.visible=true;
+                    profileFailed=true;
+                    LoadStep("Profil nicht verfügbar",error is InvalidDataException ?
+                        "Das Koop-Profil ist beschädigt." : "Bitte prüfe den Zugriff auf das Profil.",3,4);
+                }
+                while(profileFailed)
+                {
+                    yield return null;
+                    if(!Application.isFocused) continue;
+                    gamepad.Poll(true,Input.anyKeyDown);
+                    if(CancelKey) { Application.Quit(1); yield break; }
+                    if(Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) ||
+                        gamepad.Press(WorkshopPad.Key.A)) profileFailed=false;
+                }
+                LoadStep("Die Werkstatt öffnet","Spielerprofil öffnen",3,4);
+                preparing=session.PrepareProfile(profile);
+            }
+            net=session;
             net.PlayerJoined+=Joined; net.PlayerLeft+=Left;
             net.StatusChanged+=message=>{
                 if(page==Page.Connecting && connectionStarting && net.IsBusy) loadingDetail=message;

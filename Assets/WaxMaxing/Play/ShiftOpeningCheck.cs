@@ -2,6 +2,7 @@ using System.Collections;
 using System.IO;
 using System.Text;
 using UnityEngine;
+using WaxMaxing.Network;
 
 namespace WaxMaxing.Play
 {
@@ -9,10 +10,43 @@ namespace WaxMaxing.Play
     {
         bool samplingOpening,openingRan;
 
+        IEnumerator CheckOpeningProfile()
+        {
+            var other=new GameObject("Profilprüfung").AddComponent<CoopSession>();
+            try
+            {
+                var abandoned=other.PrepareProfile(profile);
+                other.Close();
+                while(!abandoned.IsCompleted) yield return null;
+                VerifyShift(!abandoned.IsFaulted && other.LocalPlayerId==null,"Profil nach Abbruch übernommen");
+
+                // Hold the synthetic profile open exclusively for one failed attempt.
+                using(File.Open(Path.Combine(profile,"coop-profile.key"),FileMode.Open,FileAccess.Read,FileShare.None))
+                {
+                    var locked=other.PrepareProfile(profile);
+                    while(!locked.IsCompleted) yield return null;
+                    bool rejected=false;
+                    try { other.ConfigurePrepared(null,null,null,null); }
+                    catch(IOException) { rejected=true; }
+                    VerifyShift(rejected && other.LocalPlayerId==null,"Gesperrtes Profil übernommen");
+                }
+
+                var retry=other.PrepareProfile(profile);
+                while(!retry.IsCompleted) yield return null;
+                VerifyShift(other.LocalPlayerId==null,"Profil vor der Übergabe aktiv");
+                other.ConfigurePrepared(null,null,null,null);
+                other.Close();
+                VerifyShift(other.LocalPlayerId==net.LocalPlayerId,"Profil beim erneuten Öffnen gewechselt");
+            }
+            finally { Destroy(other.gameObject); }
+        }
+
         IEnumerator OpeningFrames(string dir,StringBuilder report)
         {
             VerifyShift(openingRan && opening==null && page==Page.Title && !AudioListener.pause &&
                 AudioListener.volume==0 && !playing && !File.Exists(savePath),"Vorspann oder Übergang zum Titel fehlt");
+            yield return CheckOpeningProfile();
+            report.AppendLine("Profilstart · Abbruch, Dateisperre und erneutes Öffnen mit derselben Identität.");
             samplingOpening=true;
             showFps=false;
             BeginOpening();
