@@ -14,6 +14,8 @@ namespace WaxMaxing.Network
             Compression, PackedDelta, SparseDelta }
         const int MinPackBytes=512, MaxPackBytes=64*1024, MinSaving=64;
         const int PieceBytes = 920;
+        const int PieceHeader = sizeof(long) + 2 * sizeof(int);
+        const int TotalIndex = 1 + sizeof(long), OffsetIndex = TotalIndex + sizeof(int);
         // Keep one large receipt per endpoint. A patch must fit in a single piece.
         const int MaxBaseBytes = 4 * 1024 * 1024;
         const int SparseOverhead = sizeof(long) + sizeof(int) + sizeof(uint);
@@ -24,6 +26,18 @@ namespace WaxMaxing.Network
         // tools at 8 Hz and a delayed acknowledgement on long Relay paths.
         // The per-tick burst limit and the bounded per-peer queue stay intact.
         const int SnapshotWindow=32, LiveWindow=56;
+        // One unacknowledged window plus the compression confirmation.
+        const int MaxUnacked = LiveWindow + 1;
+        // Rosters use no ACK slots. Allow up to 64 KiB of valid roster bodies.
+        const int MaxDeferredRosters = 256;
+        // Four tools can produce 32 contacts/s, plus periodic balance reports.
+        // Limit the number of large applications and the time spent starting more.
+        const int MaxLargePerFrame = 4;
+        const double ReceiptSeconds = .011;
+        // At 30 FPS allow an occasional second receipt if new updates keep
+        // arriving and the first took less than half a frame. A lone burst can wait.
+        const int CatchUpAfter = 4;
+        const double CatchUpSeconds = .016;
         public const int MaxPacket = 1024;
         public const int MaxCommand = 896;
 
@@ -53,6 +67,11 @@ namespace WaxMaxing.Network
         readonly Dictionary<ulong,Peer> peers = new Dictionary<ulong,Peer>();
         readonly List<string> members = new List<string>(4);
         Transfer receiving;
+        Queue<byte[]> deferred;
+        int deferredRosters, singleFrames;
+        // Number of pieces already covered by a cumulative ACK, still queued in order.
+        int ackedAhead;
+        bool discardingPieces, queuedThisFrame;
         byte[] largeBase;
         long baseRevision;
         long revision, receivedFrames;
@@ -114,9 +133,13 @@ namespace WaxMaxing.Network
             HostId = null;
             peers.Clear();
             receiving = null;
+            if (deferred != null) deferred.Clear();
+            deferredRosters = singleFrames = 0;
+            queuedThisFrame = false;
             largeBase = null;
             awaitingSnapshot = sparseConfirmed = false;
             receivedFrames = 0;
+            ackedAhead = 0;
             foreach (var id in members.ToArray()) RemoveMember(id);
         }
 
@@ -143,8 +166,139 @@ namespace WaxMaxing.Network
 
         public void Receive(ulong from, byte[] frame)
         {
+            Receive(from, frame, false);
+        }
+
+        // The session transfers ownership of its buffer. Direct callers may reuse
+        // theirs immediately and do not have to tick a guest.
+        internal void ReceiveOwned(ulong from, byte[] frame)
+        {
+            Receive(from, frame, true);
+        }
+
+        void Receive(ulong from, byte[] frame, bool owned)
+        {
             if (frame == null || frame.Length == 0 || frame.Length > MaxPacket || (!host && from != 0)) return;
             BytesReceived += frame.Length;
+            if (!host && Connected && ShouldDefer((Kind)frame[0], owned))
+            {
+                if (deferred == null) deferred = new Queue<byte[]>(MaxUnacked);
+                if (frame[0] == (byte)Kind.Roster)
+                {
+                    if (deferredRosters == MaxDeferredRosters)
+                    {
+                        ResyncAfterRosterOverflow();
+                        if (Connected) ReadFrame(0, frame);
+                        return;
+                    }
+                    deferredRosters++;
+                }
+                else if (deferred.Count - deferredRosters - ackedAhead >= MaxUnacked) { Disconnect(0, "Ungültige Koop-Daten."); return; }
+                else queuedThisFrame = true;
+                deferred.Enqueue(owned ? frame : (byte[])frame.Clone());
+                return;
+            }
+            ReadFrame(from, frame);
+        }
+
+        bool MayCompleteLargeReceipt(Kind kind)
+        {
+            // A full receipt cannot finish in its first piece. Let the other
+            // fragments through immediately to keep the ACK window moving.
+            return kind == Kind.SparseDelta ||
+                (kind == Kind.Delta && receiving != null && receiving.Kind == kind &&
+                 receiving.Data.Length > MaxPackBytes && receiving.Data.Length - receiving.Offset <= PieceBytes);
+        }
+
+        bool ShouldDefer(Kind kind, bool owned)
+        {
+            if (deferred == null || deferred.Count == 0) return owned && !awaitingSnapshot && MayCompleteLargeReceipt(kind);
+            // Direct calls cannot overtake owned pieces that already earned ACKs.
+            // A departure must follow any queued readiness vote for that player.
+            return IsPiece(kind) || kind == Kind.Compression || kind == Kind.Roster;
+        }
+
+        static bool IsPiece(Kind kind)
+        {
+            return kind == Kind.Delta || kind == Kind.PackedDelta || kind == Kind.SparseDelta || kind == Kind.Snapshot;
+        }
+
+        static bool AckDue(long number, int total, int offset, int count)
+        {
+            return number % 8 == 0 || offset + count == total;
+        }
+
+        // Grant one window of regular ACKs. Every completion costs a slot, as does
+        // each eighth fragment, so at most 56 receipts or 448 pieces get ahead.
+        // Reassembly, decoding and callbacks stay in FIFO order.
+        void AckDeferred()
+        {
+            if (deferred.Count - deferredRosters == ackedAhead) return;
+            int position = 0, through = 0, slots = LiveWindow;
+            foreach (var frame in deferred)
+            {
+                var kind = (Kind)frame[0];
+                if (kind == Kind.Roster) continue;
+                int count = frame.Length - 1 - PieceHeader;
+                if (!IsPiece(kind) || count < 0) break;
+                int total = BitConverter.ToInt32(frame, TotalIndex);
+                int offset = BitConverter.ToInt32(frame, OffsetIndex);
+                if (!ValidPiece(kind, BitConverter.ToInt64(frame, 1), total, offset, count)) break;
+                position++;
+                if (!AckDue(receivedFrames + position, total, offset, count)) continue;
+                through = position;
+                if (--slots == 0) break;
+            }
+            if (through <= ackedAhead) return;
+            ackedAhead = through;
+            Send(0, Kind.Ack, BitConverter.GetBytes(receivedFrames + through));
+        }
+
+        void ReadDeferred()
+        {
+            var frame = deferred.Dequeue();
+            if (frame[0] == (byte)Kind.Roster) deferredRosters--;
+            ReadFrame(0, frame);
+        }
+
+        void ResyncAfterRosterOverflow()
+        {
+            // Preserve every join and leave even during prolonged churn. ACK
+            // superseded pieces and replace them with one fresh snapshot.
+            discardingPieces = true;
+            try { while (deferred.Count != 0) ReadDeferred(); }
+            finally { discardingPieces = false; }
+            awaitingSnapshot = false;
+            RequestSnapshot();
+        }
+
+        void DrainReceipts()
+        {
+            if (deferred == null) return;
+            bool catchUp = queuedThisFrame && singleFrames == CatchUpAfter;
+            queuedThisFrame = false;
+            // Only completed receipts call Apply. Reassemble up to the next
+            // completion, then acknowledge buffered pieces even if it has to wait.
+            int large = 0;
+            double start = 0;
+            for (int i = deferred.Count; i > 0 && deferred.Count != 0; i--)
+            {
+                var kind = (Kind)deferred.Peek()[0];
+                if (!awaitingSnapshot && MayCompleteLargeReceipt(kind))
+                {
+                    double budget = catchUp && large == 1 ? CatchUpSeconds : ReceiptSeconds;
+                    if (large == 0) start = clock();
+                    else if (large >= MaxLargePerFrame || clock() - start >= budget) break;
+                    large++;
+                }
+                ReadDeferred();
+            }
+            singleFrames = large == 1 && deferred.Count != 0 ? Math.Min(singleFrames + 1, CatchUpAfter) : 0;
+            AckDeferred();
+        }
+
+        void ReadFrame(ulong from, byte[] frame)
+        {
             var kind = (Kind)frame[0];
             using (var reader = new BinaryReader(new MemoryStream(frame, 1, frame.Length - 1, false)))
             {
@@ -270,24 +424,31 @@ namespace WaxMaxing.Network
             }
         }
 
+        bool ValidPiece(Kind kind, long version, int total, int offset, int count)
+        {
+            if (kind == Kind.PackedDelta && (!compression || total < 24 || total > MaxPackBytes - MinSaving))
+                return false;
+            if (kind == Kind.SparseDelta && (!sparseConfirmed || offset != 0 || total < SparseOverhead ||
+                total > PieceBytes || (total - SparseOverhead) % EditBytes != 0))
+                return false;
+            return HostId != null && version >= 0 && total >= 0 && total <= MaxStateBytes &&
+                offset >= 0 && offset <= total && count == Math.Min(PieceBytes, total - offset);
+        }
+
         void ReadPiece(Kind kind, BinaryReader reader, int size)
         {
-            if (HostId == null || size < 16) throw new InvalidDataException();
+            if (size < PieceHeader) throw new InvalidDataException();
             long version = reader.ReadInt64();
             int total = reader.ReadInt32();
             int offset = reader.ReadInt32();
-            int count = size - 16;
-            if (kind==Kind.PackedDelta && (!compression || total<24 || total>MaxPackBytes-MinSaving))
-                throw new InvalidDataException();
-            if (kind == Kind.SparseDelta && (!sparseConfirmed || offset != 0 || total < SparseOverhead ||
-                total > PieceBytes || (total - SparseOverhead) % EditBytes != 0))
-                throw new InvalidDataException();
-            if (version < 0 || total < 0 || total > MaxStateBytes || offset < 0 ||
-                offset > total || count != Math.Min(PieceBytes, total - offset)) throw new InvalidDataException();
+            int count = size - PieceHeader;
+            if (!ValidPiece(kind, version, total, offset, count)) throw new InvalidDataException();
 
             receivedFrames++;
-            if (receivedFrames % 8 == 0 || offset + count == total)
+            if (ackedAhead != 0) ackedAhead--;
+            else if (AckDue(receivedFrames, total, offset, count))
                 Send(0, Kind.Ack, BitConverter.GetBytes(receivedFrames));
+            if (discardingPieces) return;
             if (kind != Kind.Snapshot && (awaitingSnapshot || !Connected || version != revision + 1))
             {
                 RequestSnapshot();
@@ -442,6 +603,8 @@ namespace WaxMaxing.Network
         {
             if (host || awaitingSnapshot || HostId == null) return;
             awaitingSnapshot = true;
+            singleFrames = 0;
+            queuedThisFrame = false;
             receiving = null;
             largeBase = null;
             Send(0, Kind.Repair, new byte[0]);
@@ -536,7 +699,8 @@ namespace WaxMaxing.Network
 
         public void Tick()
         {
-            if (!host || peers.Count == 0) return;
+            if (!host) { DrainReceipts(); return; }
+            if (peers.Count == 0) return;
             foreach (var pair in peers.ToArray())
             {
                 var peer = pair.Value;
@@ -565,7 +729,7 @@ namespace WaxMaxing.Network
                         continue;
                     }
                     int count = Math.Min(PieceBytes, transfer.Data.Length - transfer.Offset);
-                    using (var bytes = new MemoryStream(16 + count))
+                    using (var bytes = new MemoryStream(PieceHeader + count))
                     using (var writer = new BinaryWriter(bytes))
                     {
                         writer.Write(transfer.Revision);

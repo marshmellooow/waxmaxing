@@ -318,7 +318,7 @@ namespace WaxMaxing.Network
             if (length < 1 || length > CoopProtocol.MaxPacket || protocol == null) return;
             var data = new byte[length];
             reader.ReadBytesSafe(ref data, length);
-            protocol.Receive(from, data);
+            protocol.ReceiveOwned(from, data);
             if (relayDeadline > 0 && !hosting && protocol != null)
                 relayDeadline = protocol.Connected ? 0 : Time.realtimeSinceStartupAsDouble + 30;
         }

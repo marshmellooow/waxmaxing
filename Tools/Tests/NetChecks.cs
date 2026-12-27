@@ -519,6 +519,365 @@ class NetChecks
         Check(closed.Skip(1).All(value=>value) && seen.Skip(1).All(n=>n==expected.Count),"invalid sparse edits");
     }
 
+    static Economy BudgetLedger(int accounts)
+    {
+        var book=new Economy(keys[0].Id,6);
+        var random=new Random(345);
+        for(int i=4;i<accounts;i++)
+        {
+            var bytes=new byte[32];random.NextBytes(bytes);
+            string id=BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();
+            Check(book.Join(id),"history");book.Leave(id);
+        }
+        for(int i=1;i<=3;i++) Check(book.Join(keys[i].Id),"budget crew");
+        return book;
+    }
+
+    // NGO can deliver an entire reliable window before the guest's Update.
+    static void GuestReceiveBudget()
+    {
+        double guestTime=0;
+        var server=new CoopProtocol(keys[0],true,()=>now);
+        var guest=new CoopProtocol(keys[1],false,()=>guestTime);
+        var visitor=new CoopProtocol(keys[2],false,()=>now);
+        var book=BudgetLedger(4);
+        var expected=new Queue<byte[]>();
+        var held=new Queue<byte[]>();
+        bool hold=false,repair=false,damage=false;
+        byte[] patch=null;
+        int large=0,restores=0,poses=0,commands=0,closed=0,sparse=0;
+        long sent=0,ack=0;
+        server.Capture=()=>book.Encode();
+        server.Command=(id,data)=>commands++;
+        server.Disconnect=(to,why)=>{ throw new Exception(why); };
+        server.Transmit=(to,frame,reliable)=>{
+            if(to==2) { visitor.ReceiveOwned(0,frame);return; }
+            if(frame[0]==6 || frame[0]==7 || frame[0]>=11) sent++;
+            if(frame[0]==12)
+            {
+                sparse++;
+                if(patch==null) patch=(byte[])frame.Clone();
+                if(damage) { frame[frame.Length-1]^=1;damage=false; }
+            }
+            if(hold) held.Enqueue(frame);
+            else guest.ReceiveOwned(0,frame);
+        };
+        visitor.Transmit=(to,frame,reliable)=>server.ReceiveOwned(2,frame);
+        guest.Transmit=(to,frame,reliable)=>{
+            if(frame[0]==8) ack=BitConverter.ToInt64(frame,1);
+            server.ReceiveOwned(1,frame);
+        };
+        guest.Disconnect=(to,why)=>{closed++;guest.Close();};
+        guest.Presence=(id,data)=>poses++;
+        guest.Restore=data=>{
+            Check(data.SequenceEqual(book.Encode()),"budget snapshot");
+            expected.Clear();restores++;
+        };
+        guest.Apply=data=>{
+            Check(data.SequenceEqual(expected.Dequeue()),"budget order or bytes");
+            if(data.Length>65536)
+            {
+                Check(Economy.Decode(data).Encode().SequenceEqual(data),"budget balance");
+                guestTime+=.018;
+                large++;
+            }
+            if(repair) {repair=false;guest.RequestSnapshot();}
+        };
+        Action<byte[]> send=data=>{expected.Enqueue(data);server.Publish(data);};
+        Action pump=()=>{for(int i=0;i<16;i++) server.Tick();};
+        server.StartHost();server.AddConnection(1);pump();
+        send(book.Encode());send(new byte[17]);send(new byte[0]);pump();
+        Check(restores==1 && expected.Count==0 && ack==sent,"small updates delayed");
+
+        book=BudgetLedger(1024);
+        for(int i=0;i<256;i++)
+        {
+            book.CreditWax(book.HostId,i%4,40);
+            Check(book.Deposit(book.HostId)==40,"budget setup");
+        }
+        hold=true;send(book.Encode());pump();
+        for(int i=0;i<8;i++)
+        {
+            now+=.14;
+            book.CreditWax(book.HostId,i%4,1);
+            send(book.Encode());send(i==0 ? new byte[4096] : new byte[]{(byte)i});
+        }
+        pump();
+        Check(sent-ack==56 && held.Count==57,"unsaturated window or leaked frames");
+        hold=false;
+        while(held.Count>0) guest.ReceiveOwned(0,held.Dequeue());
+        pump();
+        Check(sparse==8,"unexpected budget fixture");
+        Check(large==0 && guest.BytesReceived==server.BytesSent,"work before Update or wrong byte count");
+        server.SubmitPresence(new byte[]{1});guest.Submit(new byte[]{1});server.AddConnection(2);
+        Check(poses==1 && commands==1 && guest.Members.Count==2,"live traffic or roster order");
+        server.DropConnection(2);
+        for(int i=0;i<9;i++)
+        {
+            guest.Tick();
+            Check(large==i+1 && expected.Count==2*(8-i),"guest budget or trailing small update");
+        }
+        Check(ack==sent && restores==1,"budget acknowledgements");
+
+        var steady=book.Encode();
+        for(int i=0;i<128;i++) send(steady);
+        pump();
+        Check(sent-ack==56 && large==9,"window before guest update");
+        guest.Tick();
+        Check(sent==ack && large==10,"buffered window not acknowledged");
+        pump();
+        Check(sent-ack==56 && large==10,"second window before repair");
+        repair=true;guest.Tick();
+        Check(large==11 && sent==ack,"repair must acknowledge stale pieces without applying them");
+        pump();send(steady);send(steady);pump();guest.Tick();guest.Tick();
+        Check(restores==2 && large==13 && expected.Count==0,"fresh base after deferred repair");
+
+        // A rejection while draining closes the guest and must discard the tail.
+        damage=true;send(steady);send(steady);pump();guest.Tick();
+        Check(closed==1 && large==13 && !guest.Connected,"damaged deferred receipt");
+        server.DropConnection(1);ack=sent=0;
+        server.AddConnection(1);pump();send(steady);send(steady);pump();
+        guest.Tick();guest.Tick();
+        Check(closed==1 && restores==3 && large==15 && expected.Count==0 && ack==sent,"deferred reconnect");
+
+        // Even a sender ignoring the ACK window cannot grow the guest queue.
+        for(int i=0;i<57;i++) guest.ReceiveOwned(0,(byte[])patch.Clone());
+        Check(closed==1,"premature queue limit");
+        guest.ReceiveOwned(0,patch);guest.Tick();
+        Check(closed==2 && !guest.Connected && large==15,"unbounded guest queue");
+        Console.WriteLine("PASS 9 large balances in 9 guest updates (sparse), ordered small changes, live controls, ACK window, repair and reconnect.");
+    }
+
+    static void GuestFlow()
+    {
+        int frame=0,recorded=-1,within=0,balances=0,restores=0,joins=0,leaves=0;
+        double time=0,applySeconds=.003;
+        int voteAt=-1,leftAt=-1;
+        long sent=0,ack=0;
+        bool hold=false,ready=false;
+        byte[] join=null,leave=null;
+        var held=new Queue<byte[]>();
+        var expected=new Queue<byte[]>();
+        var ledger=BudgetLedger(1024);
+        var server=new CoopProtocol(keys[0],true,()=>time);
+        var guest=new CoopProtocol(keys[1],false,()=>time);
+        var visitor=new CoopProtocol(keys[2],false,()=>time);
+        server.Capture=ledger.Encode;
+        server.Disconnect=guest.Disconnect=visitor.Disconnect=(to,why)=>{ throw new Exception(why); };
+        server.Transmit=(to,data,reliable)=>{
+            if(to==2) { visitor.Receive(0,data);return; }
+            if(data[0]==3)
+            {
+                if(server.Members.Count==3) join=data;
+                else leave=data;
+            }
+            if(data[0]==6 || data[0]==7 || data[0]>=11) sent++;
+            if(hold) held.Enqueue(data);else guest.ReceiveOwned(0,data);
+        };
+        visitor.Transmit=(to,data,reliable)=>server.Receive(2,data);
+        visitor.Restore=visitor.Apply=data=>{};
+        guest.Transmit=(to,data,reliable)=>{
+            if(data[0]==8)
+            {
+                long next=BitConverter.ToInt64(data,1);
+                Check(next>ack && next<=sent,"duplicate or excessive ACK");
+                ack=next;
+            }
+            server.Receive(1,data);
+        };
+        guest.Restore=data=>{
+            Check(data.SequenceEqual(ledger.Encode()),"roster repair state");
+            expected.Clear();restores++;
+        };
+        guest.Joined=id=>{ if(id==keys[2].Id) joins++; };
+        guest.Left=id=>{ if(id==keys[2].Id) { leaves++;leftAt=balances;ready=false; } };
+        guest.Apply=data=>{
+            if(data.Length==1)
+            {
+                Check(data[0]==5 && guest.Members.Contains(keys[2].Id),"vote overtaken by departure");
+                voteAt=balances;ready=true;return;
+            }
+            Check(data.SequenceEqual(expected.Dequeue()),"receipt order or bytes");
+            if(recorded!=frame) { recorded=frame;within=0; }
+            Check(++within<=4,"too many receipts per frame");
+            balances++;
+            time+=applySeconds;
+        };
+        Action<byte[]> send=data=>{ expected.Enqueue(data);server.Publish(data); };
+        Action publish=()=>{ ledger.CreditWax(ledger.HostId,0,1);send(ledger.Encode()); };
+        Action step=()=>{ time=++frame/30.0;server.Tick();guest.Tick(); };
+        Action fillWindow=()=>{ for(int i=0;i<4;i++) server.Tick(); };
+        server.StartHost();server.AddConnection(1);
+        for(int i=0;i<8;i++) step();
+        publish();
+        for(int i=0;i<8;i++) step();
+        Check(balances==1 && ledger.Encode().Length>96*1024,"flow setup");
+        // Four simultaneous changes at 8 Hz on a 30 FPS guest.
+        for(int i=0;i<300;i++)
+        {
+            if(i*8%30<8) for(int j=0;j<4;j++) publish();
+            step();
+            if(i==149 || i==299) Check(balances==1+(i+1)*32/30,"growing guest backlog");
+        }
+        int beforeSlow=balances;
+        applySeconds=.018;publish();publish();step();
+        Check(balances==beforeSlow+1,"slow decode did not exhaust budget");
+        applySeconds=.003;step();
+        Check(balances==beforeSlow+2 && ack==sent,"delayed receipt stalled");
+
+        // A single burst can drain slowly without holding up new work.
+        applySeconds=.013;
+        int beforeBurst=balances;
+        for(int i=0;i<9;i++) publish();
+        for(int i=0;i<9;i++)
+        {
+            step();
+            Check(balances==beforeBurst+i+1,"unnecessary work during an isolated burst");
+        }
+        // Staggered tools need a second application twice per second at 30 FPS.
+        for(int i=0;i<60;i++)
+        {
+            if(i%15==0) publish();
+            publish();step();
+        }
+        Check(expected.Count==0 && ack==sent,"sustained single-receipt ceiling");
+        applySeconds=.003;
+
+        int beforeVote=balances;
+        server.AddConnection(2);step();
+        publish();server.Publish(new byte[]{5});server.Tick();
+        server.DropConnection(2);visitor.Close();publish();step();
+        Check(voteAt==beforeVote+1 && leftAt==voteAt && balances==beforeVote+2,"vote and departure order");
+        Check(!ready && joins==1 && leaves==1,"departed player still ready");
+
+        // Replay real membership transitions behind an entire unacknowledged window.
+        applySeconds=0; // Even a clock that does not advance must not release the whole window.
+        foreach(int cycles in new[]{5,129})
+        {
+            int before=joins,delivered=balances;
+            hold=true;
+            for(int i=0;i<56;i++) publish();
+            fillWindow();
+            Check(held.Count==56 && sent-ack==56,"churn window");
+            hold=false;
+            while(held.Count!=0) guest.ReceiveOwned(0,held.Dequeue());
+            if(cycles==129) guest.Tick(); // Overflow also has to discard credited pieces.
+            for(int i=0;i<cycles;i++)
+            {
+                guest.ReceiveOwned(0,(byte[])join.Clone());
+                guest.ReceiveOwned(0,(byte[])leave.Clone());
+            }
+            if(cycles==5) Check(joins==before,"roster bypassed queued state");
+            for(int i=0;i<32;i++) step();
+            Check(joins==before+cycles && leaves==joins && guest.Members.Count==2,"lost membership transition");
+            Check(guest.Connected && sent==ack && restores==(cycles==5 ? 1 : 2),"churn recovery");
+            if(cycles==5) Check(balances==delivered+56,"lost receipt during churn");
+        }
+        int after=balances;
+        publish();
+        for(int i=0;i<8;i++) step();
+        Check(balances==after+1 && sent==ack,"stream after roster recovery");
+
+        // A fresh contact, three patches, then a different-length furnace report.
+        // The next report's fragments must keep earning ACKs after the fourth contact.
+        applySeconds=.0034;
+        foreach(int batches in new[]{1,351})
+        {
+            var furnace=BudgetLedger(batches==1 ? 620 : 4);
+            for(int i=0;i<batches;i++)
+            {
+                furnace.CreditWax(furnace.HostId,i%4,40);
+                Check(furnace.Deposit(furnace.HostId)==40,"furnace setup");
+            }
+            int beforeReport=balances;
+            for(int i=0;i<4;i++)
+            {
+                furnace.CreditWax(furnace.HostId,i,1);
+                var data=furnace.Encode();
+                var contact=new byte[data.Length+110];
+                contact[0]=2;data.CopyTo(contact,1);send(contact);
+            }
+            send(furnace.Encode());
+            time=++frame/30.0;
+            for(int i=0;i<16;i++) server.Tick();
+            guest.Tick();
+            Check(balances==beforeReport+4 && sent-ack<8,"mixed receipts blocked fragment ACKs");
+            for(int i=0;i<8;i++) step();
+            Check(balances==beforeReport+5 && expected.Count==0 && ack==sent,"delayed furnace report");
+        }
+
+        // Put both a small and a deep patch backlog in front of a fragmented raw update.
+        // Start on ordinal 3 modulo 8 so the last regular ACK covers 53 of the 56 pieces.
+        var noise=new byte[65537];
+        var random=new Random(726);
+        foreach(int patches in new[]{5,49})
+        {
+            publish();
+            for(int i=0;i<12;i++) step();
+            for(int i=(int)((3-sent)&7);i>0;i--) publish();
+            step();step();
+            Check(ack==sent && (sent&7)==3 && expected.Count==0,"fragment setup");
+            long first=sent;
+            int before=balances;
+            for(int i=0;i<patches;i++) publish();
+            random.NextBytes(noise);send(noise);
+            hold=true;fillWindow();hold=false;
+            Check(held.Count==56 && sent-ack==56,"fragment window");
+            time=++frame/30.0;
+            while(held.Count!=0) guest.ReceiveOwned(0,held.Dequeue());
+            guest.Tick();
+            Check(balances==before+4 && ack==first+53,"application budget delayed fragment ACKs");
+            if(patches==49)
+            {
+                // A direct caller can reuse buffers without bypassing the credited queue.
+                hold=true;fillWindow();hold=false;
+                while(held.Count!=0)
+                {
+                    var packet=held.Dequeue();
+                    guest.Receive(0,packet);
+                    packet[0]=0;
+                }
+                time=++frame/30.0;
+                guest.Tick();
+                Check(balances==before+8 && ack==first+109,"second window blocked by queued patches");
+            }
+            for(int i=0;i<24;i++) step();
+            Check(balances==before+patches+1 && expected.Count==0 && ack==sent,"fragment backlog");
+        }
+
+        // With single-piece updates the sender must stop after two full windows.
+        publish();
+        for(int i=0;i<12;i++) step();
+        long start=sent;
+        int applied=balances;
+        for(int i=0;i<160;i++) publish();
+        for(int i=0;i<3;i++)
+        {
+            time=++frame/30.0;
+            fillWindow();
+            guest.Tick();
+        }
+        fillWindow();
+        Check(sent-ack==56 && sent-start-(balances-applied)==112,"unbounded receive credit");
+        for(int i=0;i<44;i++) step();
+        Check(ack==sent && balances==applied+160 && expected.Count==0,"credit did not recover");
+
+        // Do not acknowledge an invalid header or any later piece in the queue.
+        start=sent;
+        hold=true;
+        for(int i=0;i<7;i++) publish();
+        server.Tick();hold=false;
+        BitConverter.GetBytes(int.MaxValue).CopyTo(held.ElementAt(5),9);
+        guest.Disconnect=(to,why)=>guest.Close();
+        time=++frame/30.0;
+        while(held.Count!=0) guest.ReceiveOwned(0,held.Dequeue());
+        guest.Tick();
+        Check(guest.Connected && ack==start+5,"ACK crossed an invalid piece");
+        step();
+        Check(!guest.Connected && ack==start+5 && expected.Count==2,"invalid deferred header");
+        Console.WriteLine("PASS 32 receipts/s at 30 FPS, bounded fragment ACKs, timed budget, ordered membership and recovery.");
+    }
+
     static void Main(string[] args)
     {
         for (int i = 0; i < keys.Length; i++) keys[i] = CoopIdentity.Open(Path.Combine(args[0],"identity" + i));
@@ -574,6 +933,8 @@ class NetChecks
         Console.WriteLine("PASS mixed versions, exact ledger, incompressible data, fragmented changes, revision repair, damaged receipts.");
         LargeLedger();SparseLimits();
         Console.WriteLine("PASS large ledger, mixed negotiation, sparse limits, missing revisions, repair and rejoin.");
+        GuestReceiveBudget();
+        GuestFlow();
         foreach (var key in keys) key.Dispose();
     }
 }
