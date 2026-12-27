@@ -180,6 +180,41 @@ internal static class EconomyChecks
         Check(expert.Completed && expert.Get("host").Capacity==1320000 && expert.Get("host").HandRank==3 &&
             expert.Motor(0).ToBedrock(MotorJob.Quarry),"Abschluss und Meisterausbauten erhalten");
     }
+    static void CheckFinaleUnlock()
+    {
+        ulong heat=ShopCatalog.Flag(UpgradeId.FinalHeat);
+        var trial=new Economy("host",6);
+        trial.Get("host").Upgrades|=heat;
+        Check(trial.FinaleUnlocked && !trial.CompleteFinale(),"Leihausrüstung gibt den Kern auch vor Stufe 5 frei");
+        trial.Get("host").Upgrades=0;
+        Check(!trial.FinaleUnlocked && trial.IssueTestFleet() && trial.FinaleUnlocked,"Testflotte liefert den Kern");
+
+        var game=Economy.FinaleRehearsal("host");
+        Check(game.FinaleUnlocked && game.Join("gast"),"Generalprobe mit Kern");
+        var host=game.Get("host");
+        var guest=game.Get("gast");
+        guest.Upgrades=host.Upgrades;
+        guest.Upgrades|=heat;
+        guest.Upgrades|=ShopCatalog.Flag(UpgradeId.Reach1);
+        game.Leave("gast");
+        host.Upgrades&=~heat;
+        Check(game.FinaleUnlocked && !game.Has("host",UpgradeId.FinalHeat),"Kern des abgemeldeten Gasts gilt für alle");
+        var bytes=game.Encode();
+        var loaded=Economy.Decode(bytes);
+        Check(loaded.FinaleUnlocked && !loaded.IsOnline("gast") && bytes.SequenceEqual(loaded.Encode()),
+            "Kern eines abgemeldeten Profils nach dem Laden");
+        guest.Upgrades=0;
+        Check(!game.FinaleUnlocked && loaded.FinaleUnlocked,"Auch nach mehrfacher Vergabe zählt jedes Profil nur einmal");
+        Check(loaded.Join("gast") && loaded.FinaleUnlocked,"Wiederbeitritt mit Kern");
+        loaded.Get("gast").Upgrades&=~heat;
+        Check(!loaded.FinaleUnlocked && !Economy.Decode(loaded.Encode()).FinaleUnlocked,"Letzten Kern nach Laden entfernen");
+
+        game.FundTestPurse(false,10000);
+        Check(game.Buy("host",UpgradeId.FinalHeat) && game.FinaleUnlocked && game.CompleteFinale(),"Kern kaufen und starten");
+        host.Upgrades&=~heat;
+        Check(game.FinaleUnlocked && Economy.Decode(game.Encode()).FinaleUnlocked,"Abschluss bleibt auch ohne Kern erhalten");
+    }
+
     static void CheckTreasure()
     {
         const int seed=-71821844;
@@ -213,6 +248,17 @@ internal static class EconomyChecks
                 bytes.SequenceEqual(e.Encode()),"Exaktes Ergebnis nach Laden, keine Doppelzahlung an Mitspieler");
         }
         Check(blank==2 && small==4 && boost==3 && purse==3 && upgrades==4,"Vollständige Verteilung pro Karte");
+
+        // Leave the core as the only possible upgrade in a phase-five locker.
+        var late=Economy.FinaleRehearsal("host");
+        var player=late.Get("host");
+        foreach(var offer in ShopCatalog.All)
+            if(!offer.Shared) player.Upgrades|=ShopCatalog.Flag(offer.Id);
+        player.Upgrades&=~ShopCatalog.Flag(UpgradeId.FinalHeat);
+        Check(!late.FinaleUnlocked,"Kein anderer Ausbau ersetzt den Kern");
+        for(int id=Economy.FirstTreasure;id<Economy.FirstTreasure+Economy.TreasureCount;id++)
+            late.SpinTreasure("host",id,seed);
+        Check(late.Has("host",UpgradeId.FinalHeat) && late.FinaleUnlocked,"Schatzfund gibt das Finale frei");
     }
 
     static void CheckToolTraining()
@@ -268,6 +314,7 @@ internal static class EconomyChecks
         CheckTreasure();
         CheckScaledWorkshop();
         CheckCampaignProgress();
+        CheckFinaleUnlock();
         CheckInterruptedTransactions();
         var e = new Economy("host");
         Check(e.Free("host") == 24000 && e.BufferCapacity == 72000, "Startkapazität");
