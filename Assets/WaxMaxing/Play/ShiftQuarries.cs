@@ -35,16 +35,22 @@ namespace WaxMaxing.Play
                 quarrySaves[1]=File.GetLastWriteTimeUtc(File.Exists(original)?original:original+".bak");
             string folder=Path.Combine(profile,"Reviere");
             if(!Directory.Exists(folder)) return;
-            foreach(string path in Directory.EnumerateFiles(folder,"*.wax*"))
+            foreach(var entry in new DirectoryInfo(folder).EnumerateFiles("*.wax*"))
             {
-                string file=Path.GetFileName(path);
+                string file=entry.Name;
                 if(file.EndsWith(".bak",StringComparison.OrdinalIgnoreCase)) file=Path.GetFileNameWithoutExtension(file);
                 bool probe=file.EndsWith(".probe",StringComparison.OrdinalIgnoreCase);
                 if(probe) file=Path.GetFileNameWithoutExtension(file);
-                if(Path.GetExtension(file)!=".wax" || !int.TryParse(Path.GetFileNameWithoutExtension(file),NumberStyles.None,
-                    CultureInfo.InvariantCulture,out int number) || number<2 || file!=Path.GetFileName(QuarryPath(number))) continue;
+                if(!file.EndsWith(".wax",StringComparison.Ordinal)) continue;
+                string stem=Path.GetFileNameWithoutExtension(file);
+                if(!int.TryParse(stem,NumberStyles.None,CultureInfo.InvariantCulture,out int number) ||
+                    number<2 || stem!=number.ToString(CultureInfo.InvariantCulture)) continue;
                 if(probe) { testSlots.Add(number); continue; }
-                var date=File.GetLastWriteTimeUtc(path);
+                // NTFS directory entries can lag writes through another hard link.
+                // A vanished file can retain its old timestamp even after Refresh.
+                entry.Refresh();
+                var date=entry.LastWriteTimeUtc;
+                if(!entry.Exists) date=File.GetLastWriteTimeUtc(entry.FullName);
                 if(!quarrySaves.TryGetValue(number,out var prior) || date>prior) quarrySaves[number]=date;
             }
         }
