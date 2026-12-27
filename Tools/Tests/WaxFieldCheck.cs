@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using WaxMaxing.Domain;
 using WaxMaxing.World;
 
@@ -22,6 +23,13 @@ internal static class WaxFieldCheck
     }
     static int Main(string[] args)
     {
+        if(args.Length>0 && args[0]=="--dune-signature")
+        {
+            string signature=DuneSignature();
+            Console.WriteLine(signature);
+            if(args.Length>1) Check(signature==args[1],"dune surface or buried layers changed");
+            return 0;
+        }
         var field=new WaxField(33,18,17,87);
         var client=WaxField.Restore(field.Capture());
         var dirty=new HashSet<int>();
@@ -250,29 +258,57 @@ internal static class WaxFieldCheck
             CheckInvalidSnapshot(packet,"reject invalid run length in clipped chunk");
         }
     }
-    static void CheckDuneColumns(WaxField land)
+    // Compare --dune-signature with --dune-signature <reference> on the same compiler
+    // and runtime. Storing intermediate noise in float arrays can round it early.
+    static string DuneSignature()
     {
-        // Fixed samples from the original generator for DuneSeed(7401).
-        Check(land.GetDensity(135,63,10)==255 && land.GetDensity(135,64,10)==0 &&
-            land.GetDensity(364,63,13)==255 && land.GetDensity(364,64,13)==1 && land.GetDensity(364,65,13)==0,
-            "a sample centre on the surface is empty, one unit below it is occupied");
-        Check(land.MaterialAt(291,51,0)==0 && land.MaterialAt(291,50,0)==1 &&
-            land.MaterialAt(63,36,0)==1 && land.MaterialAt(63,35,0)==2 &&
-            land.MaterialAt(193,22,2)==2 && land.MaterialAt(193,21,2)==3,
-            "each material boundary belongs to the shallower layer");
-
-        var expedition=new WaxField(land.Width,land.Height,land.Depth,WaxField.ExpeditionSeed(0xffffff));
-        var layers=expedition.LayersAt(99.875f,59.875f);
-        Check(expedition.InitialSurfaceY(99.875f,59.875f)==1608/1024f &&
-            layers.X==-1849/1024f && layers.Y==-5254/1024f && layers.Z==-9650/1024f,
-            "the last expedition column preserves the original surface and buried layers");
+        var field=new WaxField(WaxField.DuneWidth,WaxField.DuneHeight,WaxField.DuneDepth,WaxField.ExpeditionSeed(7401));
+        using(var hash=SHA256.Create())
+        using(var stream=new CryptoStream(Stream.Null,hash,CryptoStreamMode.Write))
+        using(var writer=new BinaryWriter(stream))
+        {
+            for(int z=0;z<field.Depth;z++) for(int x=0;x<field.Width;x++)
+            {
+                float px=(x+.5f)*WaxField.Cell,pz=(z+.5f)*WaxField.Cell;
+                var layers=field.LayersAt(px,pz);
+                writer.Write(field.InitialSurfaceY(px,pz));
+                writer.Write(layers.X); writer.Write(layers.Y); writer.Write(layers.Z);
+            }
+            writer.Flush(); stream.FlushFinalBlock();
+            return BitConverter.ToString(hash.Hash).Replace("-","");
+        }
+    }
+    static void CheckDuneColumns()
+    {
+        var expedition=new WaxField(WaxField.DuneWidth,WaxField.DuneHeight,WaxField.DuneDepth,WaxField.ExpeditionSeed(0xffffff));
+        bool onSurface=false,belowSurface=false,onHoney=false,onJade=false,onResin=false;
         for(int z=0;z<expedition.Depth;z++)
         {
             bool same=true;
-            for(int y=0;y<expedition.Height;y++) for(int x=0;x<expedition.Width;x++)
-                if(expedition.GetDensity(x,y,z)!=expedition.InitialDensity(x,y,z)) same=false;
-            Check(same,"generated density matches individual signed samples in slice "+z);
+            for(int x=0;x<expedition.Width;x++)
+            {
+                float px=(x+.5f)*WaxField.Cell,pz=(z+.5f)*WaxField.Cell;
+                float surface=expedition.InitialSurfaceY(px,pz);
+                var layers=expedition.LayersAt(px,pz);
+                for(int y=0;y<expedition.Height;y++)
+                {
+                    float centre=(y-expedition.ZeroRow+.5f)*WaxField.Cell;
+                    byte density=expedition.GetDensity(x,y,z);
+                    int fill=(int)((surface-centre)*(256f/WaxField.Cell));
+                    if(density!=Math.Max(0,Math.Min(255,fill)) || density!=expedition.InitialDensity(x,y,z)) same=false;
+                    if(fill==0) onSurface=true;
+                    if(fill==1) belowSurface=true;
+                    int tier=centre<layers.Z?3:centre<layers.Y?2:centre<layers.X?1:0;
+                    if(expedition.MaterialAt(x,y,z)!=tier) same=false;
+                    if(centre==layers.X) onHoney=true;
+                    if(centre==layers.Y) onJade=true;
+                    if(centre==layers.Z) onResin=true;
+                }
+            }
+            Check(same,"density and material match generated surfaces in slice "+z);
         }
+        Check(onSurface && belowSurface,"sample the exact surface and the first occupied unit");
+        Check(onHoney && onJade && onResin,"sample all three material boundaries exactly");
         // A single run starts in solid wax but reaches a partially filled top row.
         ClearBox(expedition,0,48,0,16,64,16);
         var packet=expedition.Capture();
@@ -287,7 +323,7 @@ internal static class WaxFieldCheck
         var other=new WaxField(land.Width,land.Height,land.Depth,WaxField.DuneSeed(80512));
         var same=WaxField.Restore(land.Capture());
         Check(land.Dunes && same.Dunes && land.ZeroRow==64 && land.Capture().Length==32,"dunes regenerate from an empty chunk list");
-        CheckDuneColumns(land);
+        CheckDuneColumns();
         Check(!new WaxField(400,48,200,seed).Dunes,"historical size never generates dune geology");
         var oldFormat=land.Capture();
         Array.Copy(BitConverter.GetBytes(0x31534d57),oldFormat,4);

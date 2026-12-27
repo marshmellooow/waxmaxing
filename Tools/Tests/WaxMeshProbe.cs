@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using WaxMaxing.World;
 
@@ -72,6 +73,11 @@ internal static class WaxMeshProbe
             field.AdvanceHeat(13f);
         }
     }
+    // At 2^24, adding one survives only if the runtime keeps wider intermediates.
+    // Mono can use either precision on the same architecture.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool UsesWideIntermediates(float value) { return value+1f-value==1f; }
+
     static void Main()
     {
         using(var hash=SHA256.Create())
@@ -86,8 +92,7 @@ internal static class WaxMeshProbe
             writer.Flush();stream.FlushFinalBlock();
             string signature=BitConverter.ToString(hash.Hash).Replace("-","");
             Console.WriteLine("sha256="+signature+" builds="+builds+" vertices="+vertices+" warmth="+heated+" indices="+indices);
-            // Only 32-bit Mono rounds these samples differently from the two 64-bit runtimes.
-            string reference=IntPtr.Size==4 && Type.GetType("Mono.Runtime")!=null ?
+            string reference=UsesWideIntermediates(16777216f) ?
                 "75EF51558CE516448916CE31AB8EED3452EBD8163EF64146CF22BE8793265BA2" :
                 "8386D2E2F3A7A88E0FB21F767326073EAB05DA200C5696C28AE801BFDE15A7EF";
             if(signature!=reference)
