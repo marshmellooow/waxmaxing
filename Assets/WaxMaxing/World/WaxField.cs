@@ -56,6 +56,7 @@ namespace WaxMaxing.World
         // Mesh dependencies include the one-cell halo used by shared surface vertices.
         public event Action<int> ChunkDirty;
         public event Action<byte[]> DeltaCommitted;
+        partial void InvalidateProspect(int x,int z);
         readonly byte[] density;
         readonly Dictionary<int,int> revisions = new Dictionary<int,int>();
         readonly Dictionary<int,float> hotUntil = new Dictionary<int,float>();
@@ -649,6 +650,7 @@ namespace WaxMaxing.World
             {
                 int x,y,z;
                 Coordinates(cell,out x,out y,out z);
+                InvalidateProspect(x,z);
                 int key=ChunkId(x/Chunk,y/Chunk,z/Chunk);
                 revisions[key]=Revision;
                 if(packedChunks!=null && packedChunks[key]!=null)

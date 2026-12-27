@@ -156,6 +156,15 @@ namespace WaxMaxing.World
             Column c=columns[z*width+x]; int h=relativeY*256+128;
             return h<c.Resin?3:h<c.Jade?2:h<c.Honey?1:0;
         }
+        // Exclusive row bounds for the same strict centre test as MaterialAt.
+        // The first row outside each layer has relativeY*256+128 >= its height.
+        public void LayerCeilings(int x,int z,int zero,out int honey,out int sage,out int core)
+        {
+            Column c=columns[z*width+x];
+            honey=zero+((c.Honey+127)>>8);
+            sage=zero+((c.Jade+127)>>8);
+            core=zero+((c.Resin+127)>>8);
+        }
         public float SurfaceY(float x,float z)
         {
             float gx=Math.Max(0,Math.Min(width-1,x/WaxField.Cell-.5f));
