@@ -599,6 +599,121 @@ static partial class MotorChecks
         Check(new DigSite(WaxField.Restore(w.Capture()),6).Survey(true).Ready,"Excavation durable");
         Console.WriteLine(" | ready "+t/10+"s | "+b.MotorWax/1000+" WU | sage "+cut[2]/1000+" WU | ledger "+b.Encode().Length+" B");
     }
+    // Independent reference: find the original roof and visit every reachable voxel.
+    static MotorProspect ScanPlot(WaxField w,MotorPlot p,MotorJob job,int hardness,int stride,int passes)
+    {
+        var result=new MotorProspect();
+        for(int z=p.Near+stride/2;z<p.Far;z+=stride)
+        for(int x=p.Left+stride/2;x<p.Right;x+=stride)
+        {
+            if(job==MotorJob.Salvage && !p.InSalvageCut(x,z)) continue;
+            int roof=w.Height-1;
+            while(roof>=0 && w.InitialDensity(x,roof,z)==0) roof--;
+            int bottom=job==MotorJob.Salvage?w.ZeroRow-48:roof+1-(job==MotorJob.Skim?8:4*passes);
+            for(int y=roof;y>=Math.Max(0,bottom);y--)
+            {
+                int amount=w.GetDensity(x,y,z);
+                if(amount==0) continue;
+                int type=w.MaterialAt(x,y,z);
+                if(type>hardness) break;
+                result.Total+=amount;
+                if(type==1) result.Honey+=amount;
+                if(type==2) result.Sage+=amount;
+                if(type==3) result.Core+=amount;
+            }
+        }
+        return result;
+    }
+
+    static void CheckPlot(WaxField w,MotorPlot p,MotorJob job,int hardness,int stride,int passes)
+    {
+        var expected=ScanPlot(w,p,job,hardness,stride,passes);
+        var actual=w.Prospect(p,job,hardness,stride,passes);
+        Check(actual.Total==expected.Total && actual.Honey==expected.Honey && actual.Sage==expected.Sage &&
+            actual.Core==expected.Core,"Plot mass "+job+" at "+p.Left+","+p.Near+" stride "+stride+" passes "+passes);
+    }
+
+    static void CheckRecommendation(WaxField w,Economy b,WaxMotor motor,MotorJob job,bool needSage)
+    {
+        int width=job==MotorJob.Series?216:72,pick=-1;
+        long best=0;
+        for(int z=0;z<=200;z+=20)
+        for(int x=0;x<400-width+36;x+=36)
+        {
+            var p=new MotorPlot(Math.Min(x,400-width),z,width,40);
+            if(p.Overlaps(b.Landing) || b.Overlap(motor.Slot,p)>=0 ||
+                b.Pads.Any(pad=>pad.Placed && p.Overlaps(new MotorPlot(pad.Xcm/25-3,pad.Zcm/25-3,7,7)))) continue;
+            var value=ScanPlot(w,p,job,motor.HardnessFor(job),4,motor.PassesFor(job));
+            long score=value.Total*100L+value.Honey*40L+value.Sage*(needSage?300L:85L)+value.Core*160L;
+            if(score<=best) continue;
+            best=score;
+            pick=MotorCommand.Point(p.Left+width/2,z+20);
+        }
+        Check(w.Recommend(b,motor,job,needSage)==pick,"Survey winner for "+job+" with sage priority "+needSage);
+    }
+
+    static void ProspectChecks()
+    {
+        var w=Valley(7401);
+        var b=Late(7401);
+        var series=new MotorPlot(108,60,216,40);
+        CheckPlot(w,new MotorPlot(0,0,400,240),MotorJob.Series,3,1,20);
+        CheckPlot(w,series,MotorJob.Series,3,4,20);
+        w.ClearPreviewZone(128,0,62,132,80,67);
+        w.ClearPreviewZone(144,12,70,181,54,94);
+        CheckPlot(w,series,MotorJob.Series,3,1,20);
+        CheckPlot(w,series,MotorJob.Series,3,4,20);
+        var saved=w.Capture();
+        var peer=WaxField.Restore(saved);
+        var random=new Random(7401);
+        for(int i=0;i<96;i++)
+        {
+            int width=random.Next(1,217),depth=random.Next(1,65);
+            var p=new MotorPlot(random.Next(401-width),random.Next(241-depth),width,depth);
+            int stride=i%3==0?1:i%3==1?4:random.Next(1,9);
+            CheckPlot(peer,p,(MotorJob)(1+i%4),random.Next(4),stride,random.Next(1,22));
+        }
+        CheckPlot(peer,b.Landing,MotorJob.Salvage,3,1,16);
+        Check(saved.SequenceEqual(peer.Capture()),"Read-only survey after loading");
+        foreach(int stride in new[]{1,4}) CheckPlot(peer,series,MotorJob.Series,3,stride,20);
+        for(int i=0;i<12;i++)
+        {
+            float x=(186.5f+i%2+4*random.Next(30))*.25f,z=(62.5f+4*random.Next(10))*.25f;
+            var cut=w.Cut(x,w.MotorGround(x,z)+1.5f,z,0,-1,0,0,random.Next(1,120),3);
+            Check(cut.MilliWu>0 && peer.ApplyDelta(cut.Delta),"Survey cut reaches guest");
+            CheckPlot(peer,series,MotorJob.Series,3,4,20);
+            CheckPlot(w,series,MotorJob.Series,3,1,20);
+        }
+        Check(b.Buy("a",UpgradeId.Pad1) && b.PlacePad("a",0,8100,25,2100,1) &&
+            Order(b,MotorAction.Quarry,0,MotorCommand.Point(72,190)),"Reserved survey areas");
+        CheckRecommendation(w,b,b.Motor(1),MotorJob.Quarry,true);
+        CheckRecommendation(w,b,b.Motor(2),MotorJob.Series,false);
+        Pay(b,UpgradeId.DeepMill);
+        CheckRecommendation(w,b,b.Motor(2),MotorJob.Series,true);
+        CheckPlot(w,b.Motor(0).Area,MotorJob.Quarry,3,1,20);
+        w.MillStrip(b,b.Motor(0),600);
+        Check(b.Motor(0).Stored==600,"Partial strip before commit");
+        CheckPlot(w,b.Motor(0).Area,MotorJob.Quarry,3,1,20);
+        w.FinishMotorCut();
+        CheckPlot(w,b.Motor(0).Area,MotorJob.Quarry,3,1,20);
+
+        // Protect the flat classic roof over a hollow layer. All intact skim
+        // candidates tie until a single unit is taken from the first sample.
+        var old=new WaxField(400,48,200,1948);
+        var legacy=new Economy("a",6);
+        Check(legacy.IssueTestFleet() && old.Prospect(series,MotorJob.Series,3).Total==0 &&
+            old.Recommend(legacy,legacy.Motor(0),MotorJob.Quarry,false)==-1,"Classic field has no motor plots");
+        old.ClearPreviewZone(0,18,0,400,19,200);
+        var upgraded=old.UpgradeClassicBasin(legacy.Pads);
+        upgraded.ClearPreviewZone(0,40,208,400,80,240);
+        CheckPlot(upgraded,series,MotorJob.Series,3,1,20);
+        Check(upgraded.Recommend(legacy,legacy.Motor(0),MotorJob.Skim,false)==MotorCommand.Point(36,20),
+            "First equally good plot wins");
+        Check(upgraded.Cut(.625f,1.5f,.625f,0,-1,0,0,1).MilliWu==1 &&
+            upgraded.Recommend(legacy,legacy.Motor(0),MotorJob.Skim,false)==MotorCommand.Point(72,20),
+            "One sampled unit changes the winning plot");
+    }
+
     static void LandingChecks()
     {
         var all=new System.Collections.Generic.HashSet<int>();
@@ -653,6 +768,7 @@ static partial class MotorChecks
                 Console.WriteLine("PASS "+worlds+" full campaigns, "+checks+" checks");
                 return 0;
             }
+            ProspectChecks();
             ExpertChecks();
             Session();
             Purchases();
