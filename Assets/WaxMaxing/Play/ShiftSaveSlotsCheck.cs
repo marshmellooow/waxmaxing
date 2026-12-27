@@ -108,8 +108,16 @@ namespace WaxMaxing.Play
             File.WriteAllBytes(damaged,new byte[]{3});
             File.Copy(second,QuarryPath(4)+".bak");
             File.Copy(second,QuarryPath(5)+".probe.bak");
+            File.Copy(second,Path.Combine(Path.GetDirectoryName(second),"06.wax"));
+            var written=File.GetLastWriteTimeUtc(second);
+            File.Copy(second,second+".bak");
+            File.SetLastWriteTimeUtc(second+".bak",written.AddSeconds(3).AddTicks(1));
+            ScanQuarries();
+            VerifyShift(quarrySaves[2]==File.GetLastWriteTimeUtc(second+".bak") &&
+                testSlots.Contains(5) && !quarrySaves.ContainsKey(5),"Neuere Sicherung und Testschicht ohne eigene Zeile");
+            File.SetLastWriteTimeUtc(second+".bak",written.AddSeconds(-3));
             OpenQuarries();
-            VerifyShift(NextQuarryNumber()==6,"Weder Sicherung noch Testschicht überschreiben");
+            VerifyShift(quarrySaves[2]==written && NextQuarryNumber()==6,"Hauptstand wieder neuer, 06.wax belegt Platz 6 nicht");
             yield return WaitForFolio(2);
             yield return PadClick(370,237);
             yield return WaitForFolio(1);
